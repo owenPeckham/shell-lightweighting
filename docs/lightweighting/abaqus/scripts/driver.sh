@@ -11,7 +11,7 @@ CODE=$B/code/$SHA; [ -d $CODE ] || { mkdir -p $CODE; git -C $S archive HEAD . | 
 mark() { case $1 in s0) echo S0_OK;; mesh) echo MESH_OK;; abq) echo ABQ_OK;; post) echo POST_OK;; esac; }
 prev() { case $1 in s0) echo "";; mesh) echo "";; abq) echo MESH_OK;; post) echo ABQ_OK;; esac; }
 queued=$(squeue -u $USER -h -o "%j" | sort -u)
-L=$B/lists/${ST}_$(date +%Y%m%d_%H%M%S).txt; mkdir -p $B/lists; : > $L
+mkdir -p $B/lists; L=$(mktemp $B/lists/${ST}_$(date +%Y%m%d_%H%M%S)_XXXX.txt)
 { grep -v '^#' $T; [ -n "${DFAMON:-}" ] && sed -n 's/^#DFAMON //p' $T; } | grep -E "$ONLY" | while read TAG PART SRC SCALE SUMMARY REF; do
   [ -z "$TAG" ] && continue; D=$B/runs/$TAG
   [ -e $D/$(mark $ST) ] && continue
