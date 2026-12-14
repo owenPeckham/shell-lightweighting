@@ -137,6 +137,8 @@ def main():
     ap.add_argument('src'); ap.add_argument('--part', required=True, choices=list(PARTS))
     ap.add_argument('--job', required=True); ap.add_argument('--outdir', required=True)
     ap.add_argument('--summary', default=None, help="tool summary.json (volume check)")
+    ap.add_argument('--ref', choices=['final', 'solid'], default='final',
+                    help="summary volume reference: final design (export.volume_mm3) or the tool's solid (mass.solid_g / rho)")
     ap.add_argument('--scale', type=float, default=1.0)
     ap.add_argument('--hwall', type=float, default=0.6); ap.add_argument('--hbulk', type=float, default=2.0)
     ap.add_argument('--frac', type=float, default=2.0); ap.add_argument('--grade', type=float, default=0.25)
@@ -166,7 +168,10 @@ def main():
         s0['volume_ref_mm3'] = info['tessellation']['volume_geom_mm3']; s0['volume_ref_src'] = 'STEP (OCC)'
     if a.summary:
         S = json.load(open(a.summary))
-        vref = S.get('export', {}).get('volume_mm3') or S.get('mass', {}).get('V_final_mm3')
+        if a.ref == 'solid':
+            vref = S['mass']['solid_g'] / (RHO * 1e6)
+        else:
+            vref = S.get('export', {}).get('volume_mm3') or S.get('mass', {}).get('V_final_mm3')
         s0['volume_ref_mm3'] = vref; s0['volume_ref_src'] = os.path.abspath(a.summary)
         s0['summary_mass_g'] = S.get('mass', {}).get('final_g')
         s0['summary_export'] = {k: S.get('export', {}).get(k) for k in ('watertight', 'shells', 'void_shells', 'volume_mm3')}

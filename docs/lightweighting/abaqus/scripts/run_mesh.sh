@@ -10,7 +10,7 @@
 #SBATCH --output=/user/home/ub19899/shell-lightweighting/logs/%x_%A_%a.out
 set -u
 LIST=$1; S=$(dirname $(readlink -f $0)); B=/user/work/ub19899/shell-lightweighting/abaqus
-read TAG PART SRC SCALE SUMMARY <<< "$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST)"
+read TAG PART SRC SCALE SUMMARY REF <<< "$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST)"
 OUT=$B/runs/$TAG; mkdir -p $OUT
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 echo "mesh $TAG $PART scale $SCALE src $SRC on $(hostname) $(date) commit $(git -C $S rev-parse --short HEAD)"

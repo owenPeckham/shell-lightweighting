@@ -1,7 +1,28 @@
-# tag part src scale [summary]   (scale 1 = walls 0.6 / bulk 2.0 mm; 0.667 = 2/3 of it)
+# tag part src scale [summary [ref final|solid]]   (scale 1 = walls 0.6 / bulk 2.0 mm; 0.667 = 2/3 of it)
 solid_cantilever_s1 cantilever /user/work/ub19899/shell-lightweighting/abaqus/designs/solid/Solid_Cantilever.step 1
 solid_cantilever_s667 cantilever /user/work/ub19899/shell-lightweighting/abaqus/designs/solid/Solid_Cantilever.step 0.667
 solid_lbracket_s1 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/solid/Solid_L-bracket.step 1
 solid_lbracket_s667 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/solid/Solid_L-bracket.step 0.667
 solid_mbb_s1 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/solid/Solid_MBB.step 1
 solid_mbb_s667 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/solid/Solid_MBB.step 0.667
+solidstl_cantilever_s1 cantilever /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/solid/Cantilever/original_tessellated.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/Cantilever/summary.json solid
+solidstl_cantilever_s667 cantilever /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/solid/Cantilever/original_tessellated.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/Cantilever/summary.json solid
+solidstl_lbracket_s1 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/solid/L-bracket/original_tessellated.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/L-bracket/summary.json solid
+solidstl_lbracket_s667 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/solid/L-bracket/original_tessellated.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/L-bracket/summary.json solid
+solidstl_mbb_s1 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/solid/MBB/original_tessellated.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/MBB/summary.json solid
+solidstl_mbb_s667 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/solid/MBB/original_tessellated.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/MBB/summary.json solid
+cshell-default_cantilever_s1 cantilever /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/Cantilever/final_design.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/Cantilever/summary.json final
+cshell-default_cantilever_s667 cantilever /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/Cantilever/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/Cantilever/summary.json final
+cshell-default_lbracket_s1 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/L-bracket/final_design.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/L-bracket/summary.json final
+cshell-default_lbracket_s667 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/L-bracket/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/L-bracket/summary.json final
+cshell-default_mbb_s1 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/MBB/final_design.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/MBB/summary.json final
+cshell-default_mbb_s667 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/MBB/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_default/MBB/summary.json final
+cshell-uniformwall2_lbracket_s1 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/uniform_shell/L-bracket/final_design.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/uniform_shell/L-bracket/summary.json final
+cshell-uniformwall2_lbracket_s667 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/uniform_shell/L-bracket/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/uniform_shell/L-bracket/summary.json final
+# dfamon: last, linear only (brief §2); S0 now, mesh later
+#DFAMON cshell-dfamon_cantilever_s1 cantilever /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/Cantilever/final_design.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/Cantilever/summary.json final
+#DFAMON cshell-dfamon_cantilever_s667 cantilever /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/Cantilever/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/Cantilever/summary.json final
+#DFAMON cshell-dfamon_lbracket_s1 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/L-bracket/final_design.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/L-bracket/summary.json final
+#DFAMON cshell-dfamon_lbracket_s667 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/L-bracket/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/L-bracket/summary.json final
+#DFAMON cshell-dfamon_mbb_s1 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/MBB/final_design.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/MBB/summary.json final
+#DFAMON cshell-dfamon_mbb_s667 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/MBB/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t1/cshell_dfamon/MBB/summary.json final

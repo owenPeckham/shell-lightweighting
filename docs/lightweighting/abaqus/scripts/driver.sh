@@ -12,11 +12,11 @@ mark() { case $1 in mesh) echo MESH_OK;; abq) echo ABQ_OK;; post) echo POST_OK;;
 prev() { case $1 in mesh) echo "";; abq) echo MESH_OK;; post) echo ABQ_OK;; esac; }
 queued=$(squeue -u $USER -h -o "%j" | sort -u)
 L=$B/lists/${ST}_$(date +%Y%m%d_%H%M%S).txt; mkdir -p $B/lists; : > $L
-grep -v '^#' $T | grep -E "$ONLY" | while read TAG PART SRC SCALE SUMMARY; do
+grep -v '^#' $T | grep -E "$ONLY" | while read TAG PART SRC SCALE SUMMARY REF; do
   [ -z "$TAG" ] && continue; D=$B/runs/$TAG
   [ -e $D/$(mark $ST) ] && continue
   P=$(prev $ST); [ -n "$P" ] && [ ! -e $D/$P ] && continue
-  echo "$TAG $PART $SRC $SCALE $SUMMARY" >> $L
+  echo "$TAG $PART $SRC $SCALE $SUMMARY $REF" >> $L
 done
 N=$(wc -l < $L); [ $N = 0 ] && { echo NONE; rm $L; exit 0; }
 W=${WAIT:+--wait}

@@ -10,7 +10,7 @@
 #SBATCH --output=/user/home/ub19899/shell-lightweighting/logs/%x_%A_%a.out
 set -u
 LIST=$1; S=$(dirname $(readlink -f $0)); B=/user/work/ub19899/shell-lightweighting/abaqus
-read TAG PART SRC SCALE SUMMARY <<< "$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST)"
+read TAG PART SRC SCALE SUMMARY REF <<< "$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST)"
 D=$B/runs/$TAG; PY=/user/work/ub19899/Chapter_4/requirements/a5/env/bin/python; export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 echo "post $TAG on $(hostname) $(date)"; rm -f $D/POST_OK
 $PY -u $S/vendor_ch4/a5/a5_post.py $D $TAG --part $PART --tag $TAG --source "$SRC" > $D/post.log 2>&1; RC=$?
