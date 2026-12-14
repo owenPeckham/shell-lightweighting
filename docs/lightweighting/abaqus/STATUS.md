@@ -52,6 +52,10 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   holes, voids open). Faces 78–173 k (solid STL), 1.7–4.1 M (designs). The tools' solid volume is 0.10–0.14 % below
   the STEP's OCC volume (60 941 vs 61 023 mm³ Cantilever).
 
+- dshell watertight export landed in git (22:39, `docs/lightweighting/watertight_export.md`, merged): expected for
+  S0 of rw2_default — L-bracket 2 shells (1 void), MBB 3 (2), every edge used twice, volume vs field −0.073 / −0.061 %.
+  The STL files themselves come with bundle transfer 2.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
