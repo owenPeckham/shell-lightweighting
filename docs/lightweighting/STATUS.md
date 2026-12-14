@@ -76,6 +76,8 @@ cshell B4, array 9385969 @ 1a44348 (6/6, 26–47 min) [measured], all accepted:
 | MBB | 19.1 % | 19.1 % | 14.9 % (λ1/λ* 1.020: near binding) | 14.9 % |
 The strength constraint costs mass only on the L-bracket. DfAM costs mass on all three parts and accounts for the whole PR #4 gap on Cantilever and MBB.
 
+cshell uniformwall2 (two scalars d_u, a_u; ablation branch 459b313/012d303; jobs 9389086, 9390655) [measured]: Cantilever solid kept (best J −1.75 %), L-bracket 3.2 % accepted (c/c* 0.980 / 0.981, λ1/λ* 1.63), MBB solid kept (J −1.66 %). Agrees with the dshell uniform shell (solid / 3.39 % / solid): uniform walls cannot meet c ≤ c0/1.02 with a mass saving on Cantilever and MBB; grading plus partial closure (cshell default 6.8 / 10.7 / 19.1 %) can.
+
 ## Pilot timings and budget used
 | Case | Wall time | Resources | Slots used / cap |
 |---|---|---|---|
