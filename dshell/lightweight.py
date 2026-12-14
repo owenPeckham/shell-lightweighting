@@ -252,7 +252,7 @@ class Lightweight:
         if not w:
             return dict(walls=None, wall_min=None, wall_median=None, wall_max=None)
         v = np.array(list(w.values()), float)
-        return dict(walls={str(i): round(float(x), 5) for i, x in w.items()}, wall_min=float(v.min()),
+        return dict(walls={str(i): float(x) for i, x in w.items()}, wall_min=float(v.min()),
                     wall_median=float(np.median(v)), wall_max=float(v.max()))
 
     def _keep_cell(self, key, row, met):
@@ -412,7 +412,8 @@ class Lightweight:
             mask = buckling.stress_mask(mesh, st["fixed_xyz"], b["exclude_bc_mm"], b["vf_min"])
             dc_e, dl_e, info = sensitivity.cell_sensitivities(mesh, st["sol"], mat["E_MPa"], mat["nu"], bk["mu"], warm.phi,
                                                               mask, agg_ratio=float(sc["aggregate_ratio"]),
-                                                              p=float(sc["aggregate_p"]))
+                                                              p=float(sc["aggregate_p"]), adjoint_tol=float(cfg["fe"]["tol"]),
+                                                              adjoint_maxiter=int(cfg["fe"]["maxiter"]))
         else:
             dc_e, _, info = sensitivity.cell_sensitivities(mesh, st["sol"], mat["E_MPa"], mat["nu"], [], None, None)
             dl_e = np.zeros(mesh.n_cells)
@@ -527,8 +528,10 @@ class Lightweight:
             rec["slsqp"] = dict(status=int(res.status), message=str(res.message), nit=int(res.nit))
             r.log(f"  walls k = {k}: SLSQP {res.message} ({res.nit} iterations)")
         except _Budget:
-            rec["slsqp"] = dict(rec.get("slsqp") or {}, message="wall budget spent")
-            r.log(f"  walls k = {k}: budget of {sc['max_wall_iterations']} evaluations spent")
+            spent = self.wall_used.get(k, 0) >= int(sc["max_wall_iterations"])
+            msg = "wall budget spent" if spent else "FE evaluation failed (see notes)"
+            rec["slsqp"] = dict(rec.get("slsqp") or {}, message=msg)
+            r.log(f"  walls k = {k}: {msg} after {self.wall_used.get(k, 0)} evaluations")
         except Exception as e:                                  # an optimiser failure is logged; evaluations are kept
             rec["slsqp"] = dict(message=f"failed: {type(e).__name__}: {e}")
             r.log(f"  walls k = {k}: optimiser failed: {e}")
@@ -671,7 +674,7 @@ class Lightweight:
         if sel is not None:
             key = self.key_of(sel)
             met = self.evals[key][1] if key in self.evals else None
-            if met is not None and met.get("cell") is None:
+            if met is None or met.get("cell") is None:
                 met = self._reanalyse_cells(sel)
             best_t = (sel, self.design(sel["k"], sel["s"], walls=sel.get("walls")), met)
         r.lw_info = self.info(sel, accepted)

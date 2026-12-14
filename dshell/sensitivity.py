@@ -131,7 +131,7 @@ def cell_sensitivities(mesh, sol, E, nu, mu, Phi, mask, agg_ratio=1.01, p=8.0, a
     af = sol["ml"].solve(G[free], tol=adjoint_tol, accel="cg", maxiter=adjoint_maxiter, residuals=res)
     a = np.zeros(3 * mesh.n_nodes)
     a[free] = af
-    ae = a[mesh.conn].reshape(-1, 24)
+    ae = a.reshape(-1, 3)[mesh.conn].reshape(-1, 24)
     adj = -E * h * np.einsum("ci,ci->c", ae @ Ku, ue)
     info.update(adjoint_iterations=len(res) - 1, adjoint_rel_residual=float(res[-1] / res[0]) if res and res[0] > 0 else 0.0,
                 lams=[float(x) for x in lam], t=time.time() - t0)
