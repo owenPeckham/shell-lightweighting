@@ -21,7 +21,7 @@ done
 N=$(wc -l < $L); [ $N = 0 ] && { echo NONE; rm $L; exit 0; }
 W=${WAIT:+--wait}
 case $ST in
- mesh) sbatch --parsable $W --job-name=lw_mesh --array=0-$((N-1))%${MAXK:-8} $CODE/run_mesh.sh $L;;
+ mesh) sbatch --parsable $W --job-name=lw_mesh --time=${TIME:-03:00:00} --mem=${MEM:-48G} --array=0-$((N-1))%${MAXK:-8} $CODE/run_mesh.sh $L;;
  abq)  read R P < <($S/abq_tokens.sh)
        case $CPUS in 4) t=76;; 6) t=94;; 8) t=111;; 12) t=135;; *) t=$(python3 -c "import math;print(math.ceil(50*$CPUS**0.422))");; esac
        K=$(( (CAP - R - P) / t )); [ $K -gt ${MAXK:-7} ] && K=${MAXK:-7}

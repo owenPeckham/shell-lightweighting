@@ -33,6 +33,7 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 - D4 (Claude, provisional): the solid goes through the same tetrahedraliser from the Fusion STEP
   (`examples/parts/Solid *.step`, tessellated by gmsh/OCC at ≤ 0.4 mm); the tools' `original.stl` is added as a
   second solid when it arrives (measures the export effect).
+- Slots (Owen, 2026-12-14 22:3x): Slurm cap raised to **48** for this study; Abaqus token cap unchanged (≤ 800).
 - D5 (Claude, provisional): the S2 pilot uses the solids (the brief's L-bracket cshell design is not on BluePebble yet).
 - Transfer 1 (Owen, 2026-12-14 22:19): bundle at `$WORK/shell-lightweighting/abaqus/bundle` (TRANSFER.md on the study
   branch): solid (STEP + dshell 0.02 mm `original_tessellated.stl`), cshell_default ×3, uniform_shell L-bracket,
@@ -54,7 +55,7 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 | bundle re-upload check (dshell) | bg shell, every 20 min until 04:22Z | – | transfer=2 → verify, S0–S6 dshell |
 
 ## Licences and slots
-Abaqus tokens held 0 (2026-12-14 22:xx). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 / 24 slots.
+Abaqus tokens held 0 (2026-12-14 22:xx). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
 - No SSH from BluePebble to Isambard (Clifton); designs come via GitHub (above).
