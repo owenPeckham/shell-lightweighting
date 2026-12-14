@@ -1,12 +1,13 @@
 """Buckling mode shapes of the solid and the final design, with a global / local / BC tag (report page
 'buckling_modes'; THEORY §9 page 8; docs/lightweighting/PLAN.md §3.1, §11).
 
-    python -m cshell modes <run_dir> [--n 3] [--eig-tol 1e-5]     ->  <run_dir>/modes.npz, <run_dir>/modes.json
+    python -m cshell modes <run_dir> [--n 3] [--eig-tol 1e-4]     ->  <run_dir>/modes.npz, <run_dir>/modes.json
 
 Model: the final phase's PhaseModel on the optimisation grid (no shift), built exactly as `optimise.evaluate` builds it
 (same hollow-allowed set H, D_comp, settings, baseline), so λ1 here is the λ1 of summary.json `opt` (checked to 1e-3
-relative; `modes.json` check). Only the eigen-solve differs: num_modes ≥ n and eig_tol ≤ --eig-tol (shapes need a
-tighter residual than the λ1 constraint).
+relative; `modes.json` check). Only the eigen-solve differs: num_modes ≥ n and eig_tol ≤ --eig-tol, default 1e-4
+(shapes need a tighter residual than the λ1 constraint: eigenvector error ~ residual / relative gap, and λ1, λ2 of the
+Fusion parts are ~2 % apart). 1e-5 did not converge in 100 block-Krylov iterations on MBB (6.8 M DOF, 41 min).
 
 Tag (shared definition with the dshell report). For mode φ (K-normalised) the element modal strain energy is
 U_e = ½ φ_eᵀ K_e φ_e with K_e = E ρ̂_e K̂ (the penalised element stiffness).
@@ -142,7 +143,7 @@ def _rel(a, b):
 
 
 def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str | None = None, n: int = 3,
-            eig_tol: float = 1e-5, max_points: int = 150000, rel_tol: float = 1e-3, ref: dict | None = None,
+            eig_tol: float = 1e-4, max_points: int = 150000, rel_tol: float = 1e-3, ref: dict | None = None,
             log=print) -> dict:
     """Write modes.npz / modes.json for the run in `run_dir` (module docstring); return the modes.json dict.
     design: {xi, hollow, D_comp} (finalise passes its own); default load_design(run_dir, opt.start, last phase).

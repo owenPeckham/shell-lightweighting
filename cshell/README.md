@@ -46,7 +46,7 @@ biases. Spec: `docs/cshell/THEORY_continuous.md`; plan as implemented: `docs/csh
 3. Re-run finalise on a finished run (shifted-grid re-score, 0.2 mm GPU export, summary, report; the run directory is
    left untouched with `--out`): `sbatch cshell/cluster/export.sh <run_dir> [--out DIR] [--h MM] [--sensitivity]`
    (CLI `python -m cshell export <run_dir>`). A report alone: `python -m cshell report <run_dir>` in a GPU job.
-   Buckling modes alone (GPU): `python -m cshell modes <run_dir> [--n 3] [--eig-tol 1e-5]` writes `modes.npz` /
+   Buckling modes alone (GPU): `python -m cshell modes <run_dir> [--n 3] [--eig-tol 1e-4]` writes `modes.npz` /
    `modes.json` (λ1..λn of the solid and the final design on the optimisation grid, surface-point mode shapes, tags
    global/local/BC with their energy shares, and a check that λ1 matches summary.json to 1e-3; exit 4 if not).
    Finalise runs it for lightweight runs. Regenerate modes + report of many finished runs (one GPU array task per run

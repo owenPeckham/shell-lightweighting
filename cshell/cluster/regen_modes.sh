@@ -10,7 +10,7 @@
 #SBATCH --job-name=cshell_regen_modes
 #SBATCH --gpus=1
 #SBATCH --mem=90G
-#SBATCH --time=00:50:00
+#SBATCH --time=01:15:00
 #SBATCH --output=logs/%x_%A_%a.out
 if [ -z "${SLURM_ARRAY_TASK_ID:-}" ]; then
     root=${1:?usage: regen_modes.sh <runs_root> [throttle]}; N=${2:-4}

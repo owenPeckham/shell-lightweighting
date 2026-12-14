@@ -819,7 +819,7 @@ Pages:
 8. **Buckling.** First three mode shapes, solid against final, with λ and global/local tags. *Implemented (2026-12-14)
    as report page `buckling_modes` (after capacity; `plots/06b_buckling_modes.png`) from `modes.npz` / `modes.json`
    (`cshell/modes.py`, `python -m cshell modes <run_dir>`): the final phase's model on the optimisation grid, as in
-   `optimise.evaluate`, with eig_tol ≤ 10⁻⁵; surface points of the material deformed by φ_j and coloured by |φ_j|.
+   `optimise.evaluate`, with eig_tol ≤ 10⁻⁴; surface points of the material deformed by φ_j and coloured by |φ_j|.
    Tag: U_e = ½ φ_eᵀK_eφ_e; E_v = share of ΣU_e within 3·t_min of an interior void (ρ0 − ρ > 0.5), V_v = ρ-weighted
    material share there; local iff E_v > 0.5 and E_v ≥ 1.5·V_v, else global; BC if > 50 % lies within exclude_bc_mm of a clamped node.*
 9. **Optimality diagnostic.** W̄ on the free surfaces against Λ/2 (§5.3): a scatter and a surface map.

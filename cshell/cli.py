@@ -10,7 +10,7 @@
                                                                 summary.json, report (cshell.finalise)
     python -m cshell collect <run_dir> [--allow-incomplete] [--no-validate]   legacy multi-start collect (Stage 2)
     python -m cshell report  <run_dir>                          report.pdf (cshell.report.build)
-    python -m cshell modes   <run_dir> [--n 3] [--eig-tol 1e-5]   buckling modes 1..n of the solid and the final design
+    python -m cshell modes   <run_dir> [--n 3] [--eig-tol 1e-4]   buckling modes 1..n of the solid and the final design
                                                                 with global/local/BC tags -> modes.npz, modes.json (GPU)
     python -m cshell bench   [B1|B2|B3|all] [--set ...] [--no-finalise]      Appendix B benchmarks: run + finalise
 
@@ -186,7 +186,7 @@ def main(argv=None):
     mo = sub.add_parser("modes", help="buckling modes of the solid and final design (modes.npz/json, report page)")
     mo.add_argument("run_dir")
     mo.add_argument("--n", type=int, default=3, help="modes per case (default 3)")
-    mo.add_argument("--eig-tol", type=float, default=1e-5, help="eigen residual tolerance (min with capacity.eig_tol)")
+    mo.add_argument("--eig-tol", type=float, default=1e-4, help="eigen residual tolerance (min with capacity.eig_tol)")
     mo.add_argument("--max-points", type=int, default=150000, help="surface points stored per case")
     mo.add_argument("--rel-tol", type=float, default=1e-3, help="λ1 consistency tolerance against summary.json")
     mo.set_defaults(fn=cmd_modes)
