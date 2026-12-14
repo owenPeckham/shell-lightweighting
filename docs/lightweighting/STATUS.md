@@ -4,23 +4,32 @@
 **State:** running
 
 ## Next (resume here)
-1. dshell agent: P0 pilots → P1 buckling → P3 lightweight search on `study/lwr-dshell` (worktree `/projects/b6bl/owenpeckham.b6bl/home_data/worktrees/shell-lightweighting-dshell`); hand-over in `docs/lightweighting/dshell_HANDOVER.md` on that branch.
-2. Main: P0 cshell goldens (weighted tiny case on `047a512`), then P2 cshell retarget (PLAN §3.4).
-3. Then P4 cross-check, P5 production (6 jobs), P6 export/report.
+1. dshell agent (P0, P1, P3, + §11 A1/A3-keys/A4) on `study/lwr-dshell` (worktree `/projects/b6bl/owenpeckham.b6bl/home_data/worktrees/shell-lightweighting-dshell`); hand-over `docs/lightweighting/dshell_HANDOVER.md` there.
+2. cshell-ablation agent (§11 A2: `design.uniform_wall`, `design.taper_mm`) on `study/lwr-cshell-ablation` (worktree `.../worktrees/shell-lightweighting-cshell-abl`).
+3. Main: cshell default runs (array 9381768, snapshot bf5104f) → check, then the non-ablation sensitivity rows (margin 0/0.05, filter 2.0/4.5, schedule B-only / caps ×2); CPU suite 9381222 result; merge agents; ablation and dshell rows; P4 cross-check; collect_runs.py; report.
 
 ## Decisions
 - Plan approved; D1 1.2 mm resolution floor; D2–D4 Claude's recommendations (FE 0.8 opt / 0.4 check for dshell; adaptive-normalised p-norm λ₁ for cshell; κ_b = 1 in constraints); D5 σ_y = 36.6 MPa, σ_UTS = 48.3 MPa; D6–D8 as recommended (Owen, 2026-12-14).
-- Slurm slot cap raised to **24 for this study** (Owen, 2026-12-14): dshell agent 8, main 16.
+- Slurm slot cap raised to **24 for this study** (Owen, 2026-12-14): dshell agent 8, cshell-ablation agent 4, main 12. (`job_budget.sh` still reports against 8.)
+- Owen's additions A1–A5 (PLAN §11), 2026-12-14.
+- Guard tolerance rtol 1e-6 for cshell (Claude, 2026-12-14, provisional): old code not bit-reproducible.
 
 ## Gates and code state
 | Gate / piece | Commit | Evidence | Result |
 |---|---|---|---|
 | Plan | d66c538 | PLAN.md | approved |
+| Owen's additions | 68c6436 | PLAN §11 | folded in |
+| P0 cshell guard | 047a512 golden (job 9381026, rep 9381299) vs wip1 (9381218) | `runs_cshell/LWR_guard/` | PASS rtol 1e-6 (old code not bit-reproducible: deviation, PLAN §11) |
+| P2 cshell retarget | bf5104f | GPU 9381220: FD floor_L 1.8e-4, floor_K 1.2e-5; 1 mock test fixed after | pass (CPU suite 9381222 pending) |
+| STEP export (D7) | bf5104f | 9381468: MBB LW1 3.76 M → 200 k faces, STEP vol rel −1.3e-4, 5.3 min, 5.8 GB | pass |
 
 ## Jobs and agents in flight
 | Job ID / agent | Snapshot commit | What | Submitted | Watcher → triggers |
 |---|---|---|---|---|
-| developer (dshell) | d66c538 → `study/lwr-dshell` | P0, P1, P3 dshell | 2026-12-14 | completion notification → merge, P4 |
+| developer (dshell) | d66c538 → `study/lwr-dshell` | P0, P1, P3 dshell + §11 | 2026-12-14 | completion notification → merge, P4 (8 slots) |
+| developer (cshell ablation) | bf5104f → `study/lwr-cshell-ablation` | §11 A2 | 2026-12-14 | completion → merge, ablation rows (4 slots) |
+| 9381768 (array 1-3%3) | bf5104f | cshell default lightweight, 3 parts → `runs_cshell/LWR/default/<Part>` | 2026-12-14 | watch_jobs → check, launch sensitivity rows |
+| 9381028 / 9381041 | 047a512 | baseline CPU/GPU suites | 2026-12-14 | for comparison with 9381222 |
 
 ## Results so far
 Bulk outputs: `runs_cshell/LWR_*`, `runs_dshell/LWR_*` (symlinks to `/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/`).
