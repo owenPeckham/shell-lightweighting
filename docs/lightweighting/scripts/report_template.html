@@ -100,13 +100,13 @@ ol li,ul li{margin:3px 0}
 <div class="md">\tilde\mu=\Bigl(\sum_{j=1}^{6}\mu_j^{\,p}\Bigr)^{1/p}\ (p=8),\qquad \hat\lambda_1=\frac{1}{\gamma\,\tilde\mu},\qquad \gamma=\frac{\mu_{\max}}{\tilde\mu}\Big|_{\text{previous iterate, frozen}}</div>
 <p><span class="m">\tilde\mu\ge\mu_{\max}=1/\lambda_1</span>, so the plain p-norm would under-estimate <span class="m">\lambda_1</span> by up to <span class="m">6^{1/8}=1.25</span> when modes cluster; the factor <span class="m">\gamma</span> (held fixed in the gradient and damped by a geometric mean with the previous value) removes that bias as the design settles while keeping the constraint smooth through mode crossings. Acceptance uses the exact <span class="m">\lambda_1</span>.</p>
 <h3>2.5 dshell: discrete regions</h3>
-<p>dshell segments the part (skeleton) into struts, joints and mounts and ranks the regions by a shear-criticality measure <span class="m">R</span>. A design is <span class="m">(k, s)</span>: the first <span class="m">k</span> ranked regions (and the mounts) stay solid; every other region becomes a shell of one common wall <span class="m">s\ge 1.2</span> mm, grown outward from the original surface (outer offset = wall, interior removed). <span class="m">V(k,s)</span> is pure geometry (milliseconds). Search, budget 20 FE evaluations (static + buckling each): 1 reference; screen 4 values of <span class="m">k</span> (always including <span class="m">k=0</span>) at two walls, fit <span class="m">\ln c</span> and <span class="m">\ln\lambda_1</span> linearly in <span class="m">\ln s</span>; refine the 2 most promising <span class="m">k</span> by safeguarded secant/bisection on <span class="m">s</span>; check the best on the 0.4 mm grid. The <b>uniform shell</b> comparator forces <span class="m">k = 0</span> (all regions except mounts hollow) and searches <span class="m">s</span> alone (budget 8). Buckling is solved by LOBPCG for the largest <span class="m">\mu</span> of</p>
+<p>(This paragraph describes the first-pass search with one shared wall; the default now gives each hollow region its own wall, §3.6.) dshell segments the part (skeleton) into struts, joints and mounts and ranks the regions by a shear-criticality measure <span class="m">R</span>. A design is <span class="m">(k, s)</span>: the first <span class="m">k</span> ranked regions (and the mounts) stay solid; every other region becomes a shell of one common wall <span class="m">s\ge 1.2</span> mm, grown outward from the original surface (outer offset = wall, interior removed). <span class="m">V(k,s)</span> is pure geometry (milliseconds). Search, budget 20 FE evaluations (static + buckling each): 1 reference; screen 4 values of <span class="m">k</span> (always including <span class="m">k=0</span>) at two walls, fit <span class="m">\ln c</span> and <span class="m">\ln\lambda_1</span> linearly in <span class="m">\ln s</span>; refine the 2 most promising <span class="m">k</span> by safeguarded secant/bisection on <span class="m">s</span>; check the best on the 0.4 mm grid. The <b>uniform shell</b> comparator forces <span class="m">k = 0</span> (all regions except mounts hollow) and searches <span class="m">s</span> alone (budget 8). Buckling is solved by LOBPCG for the largest <span class="m">\mu</span> of</p>
 <div class="md">(-K_\sigma)\,\varphi=\mu\,K\,\varphi,\qquad \lambda_1 = 1/\mu_{\max}\ (\mu>0)</div>
 <p>with the static solve's smoothed-aggregation AMG as preconditioner, block 6, tolerance <span class="m">10^{-6}</span>, warm-started from the solid's modes.</p>
 <h3>2.6 DfAM off and the resolution floor</h3>
 <p>Both tools run with printability (DfAM) features off: no escape holes, no wall bias, no keep-outs. The only geometric limits are numerical: minimum wall <span class="m">t_{\min}=3\times0.4=1.2</span> mm (three elements of the finest grid through a wall), minimum void 0.8 mm, sealed voids smaller than <span class="m">(0.8\ \mathrm{mm})^3</span> filled. The <i>dfamon</i> runs restore the printability values (§3.5).</p>
 <h3>2.7 Buckling-mode tags</h3>
-<p>For mode <span class="m">\varphi</span> the element strain energy is <span class="m">U_e=\tfrac12\varphi_e^{\mathsf T}K_e\varphi_e</span>. Let <span class="m">E_v</span> be the share of <span class="m">\sum U_e</span> in cells within <span class="m">3t_{\min}=3.6</span> mm of an interior void surface and <span class="m">V_v</span> the share of material volume in the same cells. A mode is <b>local</b> iff <span class="m">E_v&gt;0.5</span> and <span class="m">E_v\ge 1.5\,V_v</span> (energy concentrated near the cavity more than the material is), otherwise <b>global</b>; it is also tagged <b>BC</b> if more than 50 % of the energy lies within 2 mm of a clamped node. This is the revised rule (provisional, STATUS 2026-12-14): the planned rule, <span class="m">E_v&gt;0.5</span> alone, tagged every mode of a thin shell local because <span class="m">V_v\approx0.9</span> there. Even the revised rule tags the L-bracket shell's strut-bow modes local (<span class="m">E_v/V_v</span> 1.7–2.2), so read the tags with the ratios shown in §3.7.</p>
+<p>For mode <span class="m">\varphi</span> the element strain energy is <span class="m">U_e=\tfrac12\varphi_e^{\mathsf T}K_e\varphi_e</span>. Let <span class="m">E_v</span> be the share of <span class="m">\sum U_e</span> in cells within <span class="m">3t_{\min}=3.6</span> mm of an interior void surface and <span class="m">V_v</span> the share of material volume in the same cells. A mode is <b>local</b> iff <span class="m">E_v&gt;0.5</span> and <span class="m">E_v\ge 1.5\,V_v</span> (energy concentrated near the cavity more than the material is), otherwise <b>global</b>; it is also tagged <b>BC</b> if more than 50 % of the energy lies within 2 mm of a clamped node. This is the revised rule (provisional, STATUS 2026-12-14): the planned rule, <span class="m">E_v&gt;0.5</span> alone, tagged every mode of a thin shell local because <span class="m">V_v\approx0.9</span> there. Even the revised rule tags the L-bracket shell's strut-bow modes local (<span class="m">E_v/V_v</span> 1.7–2.2), so read the tags with the ratios shown in §3.8.</p>
 
 <!-- ================================================================== 3 -->
 <h2 id="s3">3 Results</h2>
@@ -138,35 +138,47 @@ ol li,ul li{margin:3px 0}
 <div class="grid2" id="sens"></div>
 
 <h3>3.5 Ablations</h3>
-<p><b>Uniform thickness.</b> Does the continuous field matter, or is a single wall enough? <b>Capacity and DfAM.</b> What do the buckling constraint (in place of PR #4's P/P<sub>0</sub>) and the printability limits cost?</p>
+<p><b>Uniform thickness.</b> Does the continuous field matter, or is a single wall enough? (The cshell d = 0 uniform wall kept the solid on every part, §5; not plotted.) <b>Capacity and DfAM.</b> What do the buckling constraint (in place of PR #4's P/P<sub>0</sub>) and the printability limits cost?</p>
 <div class="grid2"><div class="chart" id="abl1"></div><div class="chart" id="abl2"></div></div>
 <div id="ablnotes" class="note"></div>
 
-<h3>3.6 cshell designs mapped onto the dshell regions</h3>
+<h3>3.6 dshell per-region walls</h3>
+<p>The first-pass dshell gave every hollow region one common wall <span class="m">s</span>. The default is now one wall <span class="m">s_r\in[1.2\ \mathrm{mm},\,s_{\max}]</span> per hollow region (<code>search.walls = "per_region"</code>; <code>"shared"</code> keeps the single wall), on smooth partial-volume cells (cell fill from a linear ramp of the signed distance across the cell, in place of the step-wise subcell average). For each region set <span class="m">k</span> kept from the screen, SLSQP solves <span class="m">\min V</span> s.t. <span class="m">c/c^*\le 1/(1+m)</span>, <span class="m">\lambda_1/\lambda^*\ge 1+m</span>, started from an optimality-criteria resize (equal strain energy per unit mass, scaled until the binding requirement is just met). The sensitivities are exact:</p>
+<div class="md">\frac{\partial c}{\partial s_r}=-\sum_e\frac{\partial v_{f,e}}{\partial s_r}\,u_e^{\mathsf T}K^0_e u_e,\qquad \frac{\partial\lambda_1}{\partial s_r}\ \text{from }\varphi_1\text{, incl. the stress-redistribution term (one adjoint static solve)}</div>
+<p>with <span class="m">v_{f,e}</span> the cell fill and <span class="m">K^0_e</span> the full-material cell stiffness; <span class="m">\partial V/\partial s_r</span> is geometric. Finite-difference check on a coarse L-bracket (15 regions): <span class="m">\partial V</span> 1.1·10<sup>−4</sup>, <span class="m">\partial\ln c</span> 1.1·10<sup>−4</sup>, <span class="m">\partial\ln\lambda_1</span> 6.3·10<sup>−5</sup> (with the adjoint), aggregate 7.2·10<sup>−5</sup> relative; dshell suite 23/23; constant-mass guard identical.</p>
+<p><b>Defect and fix.</b> The first per-region matrix (<code>rw_*</code>, array 9397173 @ a123e57) optimised walls only for the region sets the screen ranked feasible. On the Cantilever and the MBB no set was predicted feasible, so the runs ranked by least violation and never optimised <span class="m">k=0</span>; they returned the solid without having tried the all-hollow set, while <code>rw_jointk08</code> found a 5.96 % MBB saving at <span class="m">k=0</span>. The search now always optimises <span class="m">k=0</span> (PLAN §3.3, ec50e7d) and the 15 rows were rerun as <code>rw2_*</code> (array 9401756). The <code>rw_*</code> per-region results are kept below as a record only; <code>rw_sharedwall</code> (shared-wall ablation on the new smooth cells) and <code>rw_uniform</code> (uniform comparator) are valid.</p>
+<div class="tblwrap">@@WALLS@@</div>
+<div class="ctrl"><label>Part <select id="w_part"></select></label><label>Run <select id="w_run"></select></label></div>
+<div class="chart" id="wallbars"></div>
+<p class="note">Wall per region from <code>regions.csv</code> (<code>wall_mm</code>); regions grouped by type; solid regions (mounts, kept-solid set) drawn as a short grey stub labelled "solid".</p>
+
+<h3>3.7 cshell designs mapped onto the dshell regions</h3>
 <p>Where does cshell hollow, in dshell's vocabulary? Each cshell surface vertex is assigned to the nearest dshell region (study segmentation); per region: hollow area fraction (of non-mount area) and wall statistics. Figure from <code>docs/lightweighting/region_map/</code>; the table is the CSV for the chosen part and run.</p>
 @@RMPNG@@
 <div class="ctrl"><label>Part <select id="r_part"></select></label><label>cshell run <select id="r_run"></select></label></div>
 <div class="tblwrap" id="r_tbl"></div>
 
-<h3>3.7 Buckling modes</h3>
+<h3>3.8 Buckling modes</h3>
 <p>First three positive modes of the solid and of the final design on the optimisation grid, with the global / local / BC tags of §2.7. The 3D view shows the mode shape at surface points (colour = |φ|, normalised; animated with an arbitrary amplitude).</p>
-<div class="ctrl"><label>Part <select id="m_part"></select></label><label>Tool <select id="m_tool"><option>cshell</option><option selected>dshell</option></select></label>
+<div class="ctrl"><label>Part <select id="m_part"></select></label><label>Run <select id="m_tool"><option value="cshell|default">cshell default</option><option value="dshell|rw2_default" selected>dshell per-region (rw2)</option><option value="dshell|default">dshell shared wall (first pass)</option></select></label>
 <label>Design <select id="m_case"><option value="solid">solid</option><option value="final">final</option></select></label><label>Mode <select id="m_j"><option value="0">1</option><option value="1">2</option><option value="2">3</option></select></label>
 <label>Amplitude <input type="range" id="m_amp" min="0" max="1" step="0.01" value="0.4" style="width:110px"></label><button id="m_play">Pause</button></div>
 <div class="grid2"><div><div class="v3" id="v3m"><div class="cap" id="capm"></div></div><div id="cbm"></div></div><div class="tblwrap" id="m_tbl"></div></div>
 
-<h3>3.8 Solid references: dshell, cshell and Abaqus</h3>
+<h3>3.9 Solid references: masses, and c<sub>0</sub>, λ<sub>1,0</sub> against Abaqus</h3>
+<p>Solid mass against the reference masses 63.5 / 43.7 / 88.8 g (tolerance 1 %):</p>
+<div class="tblwrap">@@MASS@@</div>
 <div class="tblwrap">@@SOLIDS@@</div>
 <p>The two tools agree on the solids to 0.03 % in <span class="m">c_0</span> and to about 0.4 % in <span class="m">\lambda_{1,0}</span> at 0.4 mm (same element, same clamps; the λ gap is the element and BC-node treatment of <span class="m">K_\sigma</span>). Against the thesis Abaqus models the Cantilever and L-bracket agree to within 1 % in <span class="m">c_0</span> and 3–4 % in <span class="m">\lambda_1</span>. The MBB does not: the tools clamp every DOF of the bolt-hole faces, whereas the Abaqus model ties the holes by kinematic coupling and supports the central feet on a frictionless floor (contact). The extra support makes the Abaqus MBB stiffer (63.05 against about 85.7 N·mm) and changes the stress field that drives buckling (λ<sub>1</sub> 12.12 against about 7.35). The difference is a boundary-condition difference and was not tuned away; relative requirements make the lightweighting result self-consistent within each tool, but the MBB result is for the bolt-only support.</p>
 
-<h3>3.9 Stress factors (reported only)</h3>
-<p>Yield factor <span class="m">\sigma_y/\bar\sigma</span> and strength factor <span class="m">\sigma_{UTS}/\bar\sigma</span> with <span class="m">\sigma_y = 36.6</span> MPa, <span class="m">\sigma_{UTS} = 48.3</span> MPa. Not constraints. The two tools use different stress measures <span class="m">\bar\sigma</span>, so compare within a tool.</p>
+<h3>3.10 Stress factors (reported only)</h3>
+<p><span class="m">\lambda_Y=\sigma_y/\bar\sigma</span> and <span class="m">\lambda_S=\sigma_{UTS}/\bar\sigma</span> with <span class="m">\sigma_y = 36.6</span> MPa, <span class="m">\sigma_{UTS} = 48.3</span> MPa. Not constraints. The two tools use different stress measures <span class="m">\bar\sigma</span>, so compare within a tool.</p>
 <div class="tblwrap">@@STRESS@@</div>
 
-<h3>3.10 Run time and resources</h3>
+<h3>3.11 Run time and resources</h3>
 <div class="tblwrap">@@RESOURCES@@</div>
 
-<h3>3.11 Every run</h3>
+<h3>3.12 Every run</h3>
 <div class="ctrl"><label>Part <select id="a_part"><option value="">all</option></select></label><label>Tool <select id="a_tool"><option value="">all</option><option>cshell</option><option>dshell</option></select></label></div>
 <div class="tblwrap">@@ALLRUNS@@</div>
 <p class="note">Pending or running runs (rerun the build when they finish):</p>@@PENDING@@
@@ -177,7 +189,9 @@ ol li,ul li{margin:3px 0}
 <ul>
 <li><b>Gradients (cshell).</b> Central-difference directional checks with <span class="m">\gamma</span> fixed: <span class="m">g_\lambda</span> (floor_L) 1.8·10<sup>−4</sup>, <span class="m">g_c</span> (floor_K) 1.2·10<sup>−5</sup> relative (target &lt; 10<sup>−3</sup>; GPU job 9381220). Ablation switches: V/V<sub>0</sub> 1.3·10<sup>−5</sup>, floor_K 5.9·10<sup>−5</sup>, floor_L 8.9·10<sup>−5</sup> (9382674, 9383337).</li>
 <li><b>dshell buckling against analysis.</b> Clamped-free Euler column: +0.24, +0.11, +0.06 % at 2, 4, 8 cells across (converging; target ≤ 3 %). Simply supported square plate, b/t = 20, 4 cells through t: −1.7 % (≤ 5 %; ~1.4 % is transverse shear). <span class="m">K_\sigma</span> symmetric, zero on rigid translations, equal to the Hessian of the frozen-stress Green–Lagrange energy to 10<sup>−13</sup>; LOBPCG equals ARPACK/LU to 6·10<sup>−10</sup>.</li>
-<li><b>dshell against cshell on the solids</b> (§3.8): <span class="m">c_0</span> within 0.03 %, <span class="m">\lambda_{1,0}</span> within 0.45 % at 0.4 mm (target ≤ 5 %).</li>
+<li><b>dshell against cshell on the solids</b> (§3.9): <span class="m">c_0</span> within 0.03 %, <span class="m">\lambda_{1,0}</span> within 0.45 % at 0.4 mm (target ≤ 5 %).</li>
+<li><b>dshell per-region wall sensitivities</b> (§3.6): finite differences against the exact gradients on a coarse L-bracket, ∂V 1.1·10<sup>−4</sup>, ∂ln c 1.1·10<sup>−4</sup>, ∂ln λ<sub>1</sub> 6.3·10<sup>−5</sup> (adjoint), target &lt; 10<sup>−3</sup>; dshell suite 23/23.</li>
+<li><b>Solid masses</b> against 63.5 / 43.7 / 88.8 g within 1 % in both tools (§3.9).</li>
 <li><b>Regression guards.</b> The unchanged code is not bit-reproducible run to run (cshell: GPU atomics, ~10<sup>−7</sup> in J; dshell: pyamg prolongators, ~10<sup>−13</sup>), so the planned "bit-exact" guard was replaced by rtol 10<sup>−6</sup> (deviation recorded in PLAN §11). cshell weighted mode and dshell constant-mass mode pass at that tolerance.</li>
 <li><b>Test suites.</b> dshell 15 tests pass (aarch64). cshell CPU suites of the old and new code show no failures (the pytest count line is missing from both logs).</li>
 <li><b>Acceptance on two grids</b> for every accepted design (§2.3), and mode-table λ<sub>1</sub> against the run's λ<sub>1</sub> (dshell: ≤ 10<sup>−11</sup> relative).</li>
@@ -198,13 +212,15 @@ ol li,ul li{margin:3px 0}
 <!-- ================================================================== 5 -->
 <h2 id="s5">5 Honest negatives and limitations</h2>
 <ul>
-<li><b>dshell finds no feasible hollow design on the Cantilever and the MBB</b> (every variant keeps the solid). For the uniform shell this is rigorous within the evaluated family: <span id="eqmass"></span> Mass grows with <span class="m">s</span> and, in the evaluated walls, <span class="m">c</span> falls monotonically with <span class="m">s</span>. A mass saving needs <span class="m">V&lt;V_0</span>, i.e. a thinner wall than the equal-mass one, which can only raise <span class="m">c/c^*</span> above its equal-mass value, already above the optimiser target <span class="m">1/1.02 = 0.980</span>. So no mass-saving uniform shell meets the target. The monotonicity is observed at three walls, not proven; and at <span class="m">m = 0</span> the Cantilever's equal-mass value is below 1, so a small saving at zero margin is not excluded (not run). The region-subset screens (<span class="m">k&gt;0</span>) follow the same trend.</li>
-<li><b>dshell's only saving is the L-bracket uniform shell</b> (k = 0 in every variant, so the segmentation sensitivity cannot change the decision). Its first buckling mode is local (80 % of the energy near the cavity), and its final mesh is not watertight; the STEP export is a faceted shape, not a closed solid.</li>
+<li><b>Uniform and shared walls cannot save mass on the Cantilever and the MBB</b> (dshell uniform shell and shared wall, first pass and smooth cells, all keep the solid; the cshell two-scalar uniform wall also keeps the solid there). For the uniform shell this is rigorous within the evaluated family: <span id="eqmass"></span> Mass grows with <span class="m">s</span> and, in the evaluated walls, <span class="m">c</span> falls monotonically with <span class="m">s</span>. A mass saving needs <span class="m">V&lt;V_0</span>, i.e. a thinner wall than the equal-mass one, which can only raise <span class="m">c/c^*</span> above its equal-mass value, already above the optimiser target <span class="m">1/1.02 = 0.980</span>. So no mass-saving uniform shell meets the target. The monotonicity is observed at three walls, not proven; and at <span class="m">m = 0</span> the Cantilever's equal-mass value is below 1, so a small saving at zero margin is not excluded (not run). The region-subset screens (<span class="m">k&gt;0</span>) follow the same trend.</li>
+<li><b>dshell per-region walls</b> (rw2, k = 0 fix): <span id="rw2state"></span> Grading the wall region by region is what the uniform shell lacks; cshell, which also grades within regions and closes parts of them, saves several times more.</li>
+<li><b>dshell final meshes are not watertight</b>; the STEP export is a faceted shape, not a closed solid. The L-bracket shell's first buckling modes are tagged local (§2.7).</li>
+<li><b>The first per-region matrix had a search defect</b> (k = 0 skipped when no set was predicted feasible, §3.6); its solid-kept results are superseded by rw2 and shown only as a record.</li>
 <li><b>cshell uniform wall with d = 0 is degenerate.</b> Removing material only inward, with no outward offset, can only lower the stiffness (c rises monotonically as material is removed), so the only feasible point is the solid; all three parts returned the solid. The redefined two-scalar variant (<i>uniformwall2</i>) is the meaningful comparator: <span id="uw2state"></span></li>
 <li><b>Zero margin fails on the shifted grid.</b> With <span class="m">m=0</span> the optimiser drives <span class="m">c/c^*</span> to 1.000 and the ½h<sub>e</sub> shift moves it to 1.0007–1.0010: rejected on all three parts. The default <span class="m">m=0.02</span> is the evidence-based choice; it costs about 1 percentage point of saving against the (rejected) margin0 designs.</li>
-<li><b>Compliance governs every accepted default design; λ<sub>1</sub> has slack</b> <span id="lamslack"></span>. λ<sub>1</sub> comes close to binding only with DfAM on (§3.5, see the run table in §3.11). Hollowing at constant stiffness raises λ<sub>1</sub> here; buckling would only govern with an absolute λ* well above the solid's.</li>
+<li><b>Compliance governs every accepted default design; λ<sub>1</sub> has slack</b> <span id="lamslack"></span>. λ<sub>1</sub> comes close to binding only with DfAM on (§3.5, see the run table in §3.12). Hollowing at constant stiffness raises λ<sub>1</sub> here; buckling would only govern with an absolute λ* well above the solid's.</li>
 <li><b>Model limits.</b> Linear elasticity, linear (eigenvalue) buckling without knock-down or imperfections, a voxel grid that resolves the 1.2 mm floor with 3 elements at 0.4 mm (dshell optimises at 0.8 mm, 1.5 elements, and relies on the 0.4 mm check). Thin-walled shells are imperfection-sensitive; a knock-down would matter only where λ<sub>1</sub> is close to binding.</li>
-<li><b>Boundary conditions differ from the thesis Abaqus models</b> (§3.8), decisively for the MBB.</li>
+<li><b>Boundary conditions differ from the thesis Abaqus models</b> (§3.9), decisively for the MBB.</li>
 </ul>
 
 <!-- ================================================================== 6 -->
@@ -212,21 +228,21 @@ ol li,ul li{margin:3px 0}
 <ol>
 <li>MBB: keep the bolt-only clamps (self-consistent, but c<sub>0</sub> 36 % above Abaqus), or add a floor support under the central feet to match the thesis model and rerun the MBB rows?</li>
 <li>Is "no worse than the solid" (relative c*, λ*) the requirement the thesis should state, or should λ* be absolute (e.g. the Abaqus λ<sub>1</sub>)? With λ<sub>1</sub> slack this changes nothing unless λ* rises well above λ<sub>1,0</sub>.</li>
-<li>dshell on the Cantilever: run m = 0 (with the two-grid check as the guard) to test whether the ~1 % zero-margin window is real, or accept "solid kept" as the result?</li>
+<li>Uniform shell on the Cantilever: run m = 0 (with the two-grid check as the guard) to test whether the ~1 % zero-margin window is real, or accept "solid kept" as the result?</li>
 <li>Should the thesis report the d = 0 uniform-wall rows at all, or only <i>uniformwall2</i> with a sentence on why d = 0 is infeasible?</li>
 <li>cshell <code>summary.json</code> labels the governing constraint "buckling" where compliance binds (§4.3). Fix the label in cshell (legacy P/P<sub>0</sub> logic), or leave it and rely on the ratios?</li>
 <li>Is a non-closed faceted STEP of the dshell L-bracket acceptable for an Abaqus re-analysis, or should dshell's export be made watertight first?</li>
 <li>Mode tags: keep the revised local/global rule (E<sub>v</sub> &gt; 0.5 and E<sub>v</sub> ≥ 1.5 V<sub>v</sub>), or normalise per region, or use a cross-section-distortion measure? The L-bracket shell's strut-bow modes are tagged local under the current rule.</li>
 <li>P/P<sub>0</sub> against λ<sub>1</sub> on the L-bracket (7.1 % against 10.7 %): which capacity measure does the thesis argue for?</li>
 </ol>
-<p><b>Future work:</b> Abaqus re-analysis of the accepted designs with the thesis BCs; per-class walls in dshell (one wall per strut/joint class); nonlinear buckling with imperfections for the local modes; x86_64 test run; DfAM-on comparison for dshell.</p>
+<p><b>Future work:</b> Abaqus re-analysis of the accepted designs with the thesis BCs; nonlinear buckling with imperfections for the local modes; x86_64 test run; DfAM-on comparison for dshell.</p>
 
 <!-- ================================================================== 7 -->
 <h2 id="s7">7 Data and reproduction</h2>
 <ul>
 <li>Run directories: <code>@@DATAROOT@@/runs_cshell/LWR/&lt;run&gt;/&lt;Part&gt;/</code> and <code>@@DATAROOT@@/runs_dshell/LWR/&lt;run&gt;/&lt;Part&gt;/</code> (summary.json, history.csv, fields.vtp, final_design.stl/.step, modes.json/npz, report.pdf).</li>
 <li>Run tables: <code>docs/lightweighting/runs_cshell.csv</code>, <code>runs_dshell.csv</code>; collected results <code>docs/lightweighting/runs_summary.csv</code> (<code>scripts/collect_runs.py</code> over the snapshot directories <code>@@DATAROOT@@/snapshots/&lt;commit&gt;/</code>).</li>
-<li>Snapshot commits of the runs: <code>@@COMMITS@@</code>. Job IDs per run: §3.10.</li>
+<li>Snapshot commits of the runs: <code>@@COMMITS@@</code>. Job IDs per run: §3.11.</li>
 <li>dshell solid references: <code>runs_dshell/LWR_P1_ref/&lt;Part&gt;/reference.json</code> (job 9381723). Region map: <code>docs/lightweighting/region_map/</code>.</li>
 <li>This report: <code>docs/lightweighting/scripts/build_report.py</code> (+ <code>report_template.html</code>), geometry pre-render <code>prerender.py</code> (cache in <code>@@DATAROOT@@/report_cache/</code>), one-command rebuild <code>sbatch docs/lightweighting/scripts/report_job.sh</code> (collect, pre-render, build). Libraries inlined: three.js r147, KaTeX 0.16.11.</li>
 <li>Plan, status and decisions: <code>docs/lightweighting/PLAN.md</code>, <code>STATUS.md</code>.</li>
@@ -356,13 +372,13 @@ function bars(el, o) {
 function savingVal(e) { if (!e.done) return {pending: true}; const v = e.accepted ? 100 * e.saving : 0; return {v, label: e.accepted ? v.toFixed(1) + ' %' : 'solid', tip: e.accepted ? `saving ${v.toFixed(2)} %<br>c/c* ${fx(e.c_opt, 4)} / ${fx(e.c_chk, 4)}<br>λ1/λ* ${fx(e.l_opt)} / ${fx(e.l_chk)}` : 'solid kept: ' + (e.reason || '')}; }
 (function summary() {
   const li = PARTS.map(p => {
-    const c = R('cshell', 'default', p), d = R('dshell', 'default', p), u = R('dshell', 'uniform', p);
+    const c = R('cshell', 'default', p), d = R('dshell', 'rw2_default', p), u = R('dshell', 'rw_uniform', p);
     const s = e => !e.done ? 'pending' : (e.accepted ? (100 * e.saving).toFixed(2) + ' %' : 'solid kept');
     return `<li><b>${p}</b>: cshell ${s(c)}${c.governing ? ' (' + c.governing + ' binds; λ1/λ* = ' + fx(c.l_opt) + ')' : ''}, dshell ${s(d)}, uniform shell ${s(u)}; PR #4 P-based ${D.pr4[p]} %.</li>`;
   }).join('');
   const acc = Object.values(D.runs).filter(e => e.done && e.accepted && e.run === 'default');
   const gov = [...new Set(acc.map(e => e.governing))];
-  const cs = PARTS.map(p => R('cshell', 'default', p)), ds = PARTS.map(p => R('dshell', 'default', p));
+  const cs = PARTS.map(p => R('cshell', 'default', p)), ds = PARTS.map(p => R('dshell', 'rw2_default', p));
   const allC = cs.every(e => e.done && e.accepted), beats = PARTS.every((p, i) => cs[i].done && (100 * (cs[i].saving || 0) > D.pr4[p]) && (!ds[i].done || !ds[i].accepted || cs[i].saving > ds[i].saving));
   const dAcc = PARTS.filter((p, i) => ds[i].done && ds[i].accepted), dSol = PARTS.filter((p, i) => ds[i].done && !ds[i].accepted);
   const lr = cs.filter(e => e.done && e.accepted).map(e => e.l_opt);
@@ -374,8 +390,8 @@ function savingVal(e) { if (!e.done) return {pending: true}; const v = e.accepte
 
 // ---------------------------------------------------------------- 3.1 bar chart
 chart($('mainbar'), el => bars(el, {title: 'Mass saving by approach', ylab: 'mass saving (%)', groups: PARTS, series: [
-  {name: 'uniform shell (dshell)', color: '--s3', vals: PARTS.map(p => savingVal(R('dshell', 'uniform', p)))},
-  {name: 'dshell', color: '--s2', vals: PARTS.map(p => savingVal(R('dshell', 'default', p)))},
+  {name: 'uniform shell (dshell)', color: '--s3', vals: PARTS.map(p => savingVal(R('dshell', 'rw_uniform', p)))},
+  {name: 'dshell per-region walls', color: '--s2', vals: PARTS.map(p => savingVal(R('dshell', 'rw2_default', p)))},
   {name: 'cshell', color: '--s1', vals: PARTS.map(p => savingVal(R('cshell', 'default', p)))},
   {name: 'PR #4 (P-based, strength, DfAM on)', color: '--s4', vals: PARTS.map(p => ({v: D.pr4[p], label: D.pr4[p] + ' %', tip: 'previous study (PR #4), reported value'}))}]}));
 
@@ -410,7 +426,7 @@ function drawHist() {
       chart(d, el => xy(el, {title: 'Wall thickness of the export (vertex counts)', xlab: 'wall (mm)', ylab: 'count', series: [
         {name: 'nominal', color: '--s1', line: true, marker: 'circle', r: 3, pts: W.lo.map((lo, i) => ({x: (lo + W.hi[i]) / 2, y: W.n[i], tip: `${fx(lo, 2)}–${fx(W.hi[i], 2)} mm: ${W.n[i]} nominal, ${W.nb[i]} as built`}))}]})); }
   } else {
-    const st = {reference: ['--s7', 'diamond'], screen: ['--s1', 'circle'], refine: ['--s2', 'square'], uniform: ['--s3', 'tri'], check: ['--s5', 'diamond']};
+    const st = {reference: ['--s7', 'diamond'], screen: ['--s1', 'circle'], refine: ['--s2', 'square'], uniform: ['--s3', 'tri'], check: ['--s5', 'diamond'], walls_start: ['--s4', 'circle'], walls_oc: ['--s6', 'square'], walls: ['--s2', 'tri']};
     const stages = [...new Set(h.stage)].filter(s => s !== 'reference');
     const ser = key => stages.map(s => ({name: s, color: st[s] ? st[s][0] : '--s6', marker: st[s] ? st[s][1] : 'circle', pts: h.stage.map((x, i) => x === s && h[key][i] !== null ? ({x: h.V[i], y: h[key][i],
       tip: `<b>${h.label[i]}</b> (${s}, FE ${h.fe[i]} mm)<br>k = ${h.k[i] ?? '–'}, s = ${fx(h.s[i], 3)} mm<br>V/V0 ${fx(h.V[i], 4)}<br>c/c* ${fx(h.c[i], 4)} · λ1/λ* ${fx(h.l[i], 3)}`}) : null).filter(Boolean)}));
@@ -442,14 +458,16 @@ sensPanel('cshell: filter radius (phase B)', 'r_f (mm)', 'cshell', [['filt20', '
 sensPanel('cshell: optimiser margin m', 'm', 'cshell', [['margin0', '0'], ['default', '0.02 (default)'], ['margin005', '0.05']], 'm = 0: every part rejected on the shifted grid (c/c* 1.0007–1.0010).');
 sensPanel('cshell: continuation schedule', 'schedule', 'cshell', [['schedBonly', 'phase B only'], ['default', 'A + B (default)'], ['caps2x', 'caps ×2']], 'Doubling the iteration caps changes the saving by < 0.01 %: the default is converged.');
 sensPanel('cshell: taper length', 'taper (mm)', 'cshell', [['taper0', '0'], ['taper15', '1.5'], ['default', '3 = r_f (default)'], ['taper6', '6']], 'The saving falls slowly with the taper length; the taper is a smoothing numeric.');
-sensPanel('dshell: segmentation thresholds', 'variant', 'dshell', [['jointk08', 'joint_k 0.8'], ['default', 'default'], ['jointk32', 'joint_k 3.2'], ['minreg0001', 'min_reg .001'], ['minreg0004', 'min_reg .004']], 'No effect on the decision: every variant picks k = 0 (L-bracket) or keeps the solid.');
+sensPanel('dshell per-region walls: segmentation', 'variant', 'dshell', [['rw2_jointk08', 'joint_k 0.8'], ['rw2_default', 'default'], ['rw2_jointk32', 'joint_k 3.2'], ['rw2_minreg0001', 'min_reg .001'], ['rw2_minreg0004', 'min_reg .004']], 'rw2_* runs (k = 0 fix). Hollow markers: solid kept, plotted at the best attempt.');
+sensPanel('dshell shared wall (first pass): segmentation', 'variant', 'dshell', [['jointk08', 'joint_k 0.8'], ['default', 'default'], ['jointk32', 'joint_k 3.2'], ['minreg0001', 'min_reg .001'], ['minreg0004', 'min_reg .004']], 'First pass (3bbe905): every variant picks k = 0 (L-bracket) or keeps the solid.');
 
 // ---------------------------------------------------------------- 3.5 ablation
 chart($('abl1'), el => bars(el, {title: 'Uniform thickness against the continuous field', ylab: 'mass saving (%)', groups: PARTS, w: 520, h: 300, series: [
   {name: 'cshell default', color: '--s1', vals: PARTS.map(p => savingVal(R('cshell', 'default', p)))},
-  {name: 'cshell uniform wall (d = 0)', color: '--s2', vals: PARTS.map(p => savingVal(R('cshell', 'uniformwall', p)))},
   {name: 'cshell uniform wall (d_u, a_u)', color: '--s3', vals: PARTS.map(p => savingVal(R('cshell', 'uniformwall2', p)))},
-  {name: 'dshell uniform shell', color: '--s4', vals: PARTS.map(p => savingVal(R('dshell', 'uniform', p)))}]}));
+  {name: 'dshell uniform shell', color: '--s4', vals: PARTS.map(p => savingVal(R('dshell', 'rw_uniform', p)))},
+  {name: 'dshell shared wall', color: '--s5', vals: PARTS.map(p => savingVal(R('dshell', 'rw_sharedwall', p)))},
+  {name: 'dshell per-region walls', color: '--s2', vals: PARTS.map(p => savingVal(R('dshell', 'rw2_default', p)))}]}));
 chart($('abl2'), el => bars(el, {title: 'Capacity constraint and DfAM', ylab: 'mass saving (%)', groups: PARTS, w: 520, h: 300, series: [
   {name: 'cshell default (λ1, DfAM off)', color: '--s1', vals: PARTS.map(p => savingVal(R('cshell', 'default', p)))},
   {name: 'cshell P/P0, DfAM off', color: '--s2', vals: PARTS.map(p => savingVal(R('cshell', 'Pmode_dfamoff', p)))},
@@ -460,6 +478,36 @@ chart($('abl2'), el => bars(el, {title: 'Capacity constraint and DfAM', ylab: 'm
   $('ablnotes').innerHTML = `Taper (hard step to 6 mm) is in §3.4. P/P0 against λ1 (DfAM off): ${PARTS.map(p => p + ' ' + t('Pmode_dfamoff', p) + ' vs ' + t('default', p)).join('; ')}. DfAM on against off (λ1): ${PARTS.map(p => p + ' ' + t('dfamon', p) + ' vs ' + t('default', p)).join('; ')}. The DfAM-on runs have the printability minimum wall 1.5 mm and escape holes, which close thin regions.`;
 })();
 
+
+// ---------------------------------------------------------------- 3.6 per-region walls
+fillSel('w_part', PARTS, 'L-bracket');
+function wallRuns() { const p = $('w_part').value; return D.druns.filter(r => R('dshell', r[0], p).regions).map(r => [r[0], r[0] + ' (' + r[2] + ')']); }
+function setWallRuns() { const o = wallRuns(); const v = $('w_run').value; fillSel('w_run', o.length ? o : [['', 'none yet']]); if (o.some(x => x[0] === v)) $('w_run').value = v; else if (o.some(x => x[0] === 'rw2_default')) $('w_run').value = 'rw2_default'; }
+function wallBars(el) {
+  el.innerHTML = ''; const p = $('w_part').value, run = $('w_run').value, e = R('dshell', run, p);
+  if (!e.regions) { el.innerHTML = '<p class="note">no per-region walls for this part yet (pending or solid kept).</p>'; return; }
+  const KC = {joint: '--s1', strut: '--s3', mount: '--s4'}; const order = ['joint', 'strut', 'mount'];
+  const rg = e.regions.slice().sort((a, b) => (order.indexOf(a[1]) - order.indexOf(b[1])) || (a[0] - b[0]));
+  const W = 640, H = 260, m = {l: 50, r: 10, t: 26, b: 34}; const svg = S('svg', {viewBox: `0 0 ${W} ${H}`}, el);
+  const vmax = Math.max(2.5, ...rg.map(r => r[2] || 0)) * 1.1; const Y = v => H - m.b - v / vmax * (H - m.t - m.b);
+  S('text', {x: m.l, y: 15, class: 'ttl'}, svg).textContent = `${p} · dshell ${run}: wall per region` + (e.accepted ? ` (saving ${fx(100 * e.saving, 2)} %)` : ' (solid kept)');
+  niceTicks(0, vmax, 5).forEach(t => { if (t > vmax) return; S('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: css('--grid')}, svg); S('text', {x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end'}, svg).textContent = t; });
+  S('text', {x: 12, y: (m.t + H - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})`}, svg).textContent = 'wall s_r (mm)';
+  if (1.2 < vmax) { S('line', {x1: m.l, x2: W - m.r, y1: Y(1.2), y2: Y(1.2), stroke: css('--ink2'), 'stroke-dasharray': '4 3'}, svg); S('text', {x: W - m.r - 2, y: Y(1.2) - 4, 'text-anchor': 'end'}, svg).textContent = 't_floor 1.2 mm'; }
+  const bw = (W - m.l - m.r) / rg.length;
+  rg.forEach((r, i) => { const x = m.l + i * bw + 1, w = Math.max(2, bw - 2), hollow = r[2] !== null && r[3] !== 'solid';
+    const v = hollow ? r[2] : 0.08 * vmax; const col = hollow ? css(KC[r[1]] || '--s6') : css('--neutral');
+    const y = Y(v), rr = Math.min(3, w / 2); S('path', {d: `M${x},${Y(0)}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${Y(0)}Z`, fill: col}, svg);
+    S('text', {x: x + w / 2, y: H - m.b + 13, 'text-anchor': 'middle'}, svg).textContent = r[0];
+    const hit = S('rect', {x: x - 1, y: m.t, width: w + 2, height: H - m.t - m.b, fill: 'transparent'}, svg);
+    hit.addEventListener('mousemove', ev => showTip(ev, `region ${r[0]} (${r[1]})<br>${hollow ? 'wall ' + fx(r[2], 3) + ' mm' : 'solid'}`)); hit.addEventListener('mouseleave', hideTip); });
+  S('line', {x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0), stroke: css('--axis')}, svg);
+  S('text', {x: (m.l + W - m.r) / 2, y: H - 4, 'text-anchor': 'middle'}, svg).textContent = 'region id (grouped by type)';
+  const lg = document.createElement('div'); lg.className = 'legend'; lg.innerHTML = [['joint', css('--s1')], ['strut', css('--s3')], ['mount', css('--s4')], ['solid', css('--neutral')]].map(v => `<span><i style="background:${v[1]}"></i>${v[0]}</span>`).join(''); el.appendChild(lg);
+}
+setWallRuns(); chart($('wallbars'), wallBars);
+$('w_part').onchange = () => { setWallRuns(); wallBars($('wallbars')); }; $('w_run').onchange = () => wallBars($('wallbars'));
+(function () { $('rw2state').textContent = PARTS.map(p => { const e = R('dshell', 'rw2_default', p); return p + ' ' + (e.done ? (e.accepted ? (100 * e.saving).toFixed(2) + ' %' : 'solid kept') : (e.state || 'pending').toLowerCase()); }).join('; ') + '.'; })();
 // ---------------------------------------------------------------- 3.6 region map table
 fillSel('r_part', PARTS, 'L-bracket');
 fillSel('r_run', [...new Set(D.region.map(r => r[1]))], 'default');
@@ -519,13 +567,14 @@ const V3 = window.V3 = (function () {
   function options(part) {
     const o = [['solid', 'Solid (starting part)']];
     if (G.cfinal[part]) o.push(['cfinal', 'cshell default: final export (with cavities)']);
-    if (G.dfinal['default|' + part]) o.push(['dfinal', 'dshell default: final design']);
+    if (G.dfinal['rw2_default|' + part]) o.push(['dfinal2', 'dshell per-region walls (rw2): final design']);
+    if (G.dfinal['default|' + part]) o.push(['dfinal', 'dshell shared wall (first pass): final design']);
     D.cruns.forEach(r => { if (G.cfield[r[0] + '|' + part]) o.push(['cfield|' + r[0], 'cshell ' + r[0] + ': surface, wall map']); });
     return o;
   }
   function getGeom(key, part) {
     const k = key + '|' + part; if (cache[k]) return cache[k];
-    let m = null; if (key === 'solid') m = G.solid[part]; else if (key === 'cfinal') m = G.cfinal[part]; else if (key === 'dfinal') m = G.dfinal['default|' + part]; else if (key.startsWith('cfield|')) m = G.cfield[key.slice(7) + '|' + part];
+    let m = null; if (key === 'solid') m = G.solid[part]; else if (key === 'cfinal') m = G.cfinal[part]; else if (key === 'dfinal') m = G.dfinal['default|' + part]; else if (key === 'dfinal2') m = G.dfinal['rw2_default|' + part]; else if (key.startsWith('cfield|')) m = G.cfield[key.slice(7) + '|' + part];
     return m ? (cache[k] = decodeMesh(m)) : null;
   }
   function colour(g, mode, part) {
@@ -555,7 +604,7 @@ const V3 = window.V3 = (function () {
     colour(g, mode, part);
     const mat = new THREE.MeshStandardMaterial({vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, clippingPlanes: [plane]});
     p.mesh = new THREE.Mesh(g, mat); p.sc.add(p.mesh);
-    const src = key === 'solid' ? G.solid[part] : key === 'cfinal' ? G.cfinal[part] : key === 'dfinal' ? G.dfinal['default|' + part] : G.cfield[key.slice(7) + '|' + part];
+    const src = key === 'solid' ? G.solid[part] : key === 'cfinal' ? G.cfinal[part] : key === 'dfinal' ? G.dfinal['default|' + part] : key === 'dfinal2' ? G.dfinal['rw2_default|' + part] : G.cfield[key.slice(7) + '|' + part];
     cap.textContent = `${$('g_' + p.s).selectedOptions[0].textContent} · ${src.nf.toLocaleString()} triangles` + (src.faces_in ? ` (from ${src.faces_in.toLocaleString()})` : '');
     legend(p, key, mode, part);
   }
@@ -592,10 +641,10 @@ const MV = window.MV = (function () {
   let pts = null, base = null, phi = null, diag = 1, playing = true, t0 = performance.now();
   function size() { r.setSize(el.clientWidth, el.clientHeight); cam.aspect = el.clientWidth / el.clientHeight; cam.updateProjectionMatrix(); }
   function load() {
-    const p = $('m_part').value, tool = $('m_tool').value, cs = $('m_case').value, j = +$('m_j').value; const M = D.geom.modes[tool + '|default|' + p]; const e = R(tool, 'default', p);
+    const p = $('m_part').value, [tool, mrun] = $('m_tool').value.split('|'), cs = $('m_case').value, j = +$('m_j').value; const M = D.geom.modes[tool + '|' + mrun + '|' + p]; const e = R(tool, mrun, p);
     if (pts) { sc.remove(pts); pts = null; }
     const cap = $('capm');
-    if (!M || !M[cs]) { cap.textContent = `${tool} default ${p} ${cs}: mode shapes not available (${e.done ? (cs === 'final' && !e.accepted ? 'solid kept: no final design' : 'pending') : 'run pending'})`; $('cbm').innerHTML = ''; table(); return; }
+    if (!M || !M[cs]) { cap.textContent = `${tool} ${mrun} ${p} ${cs}: mode shapes not available (${e.done ? (cs === 'final' && !e.accepted ? 'solid kept: no final design' : 'pending') : 'run pending'})`; $('cbm').innerHTML = ''; table(); return; }
     const m = M[cs]; const q = new Uint16Array(b64u8(m.X).buffer); base = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { const k = i % 3; base[i] = m.lo[k] + q[i] / 65535 * (m.hi[k] - m.lo[k]); }
     const ph = new Int8Array(b64u8(m.phi[Math.min(j, m.phi.length - 1)]).buffer); phi = new Float32Array(ph.length); for (let i = 0; i < ph.length; i++) phi[i] = ph[i] / 127;
     diag = Math.hypot(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]);
@@ -605,7 +654,7 @@ const MV = window.MV = (function () {
     pts = new THREE.Points(g, new THREE.PointsMaterial({size: diag / 140, vertexColors: true})); sc.add(pts);
     const c = new THREE.Vector3((m.lo[0] + m.hi[0]) / 2, (m.lo[1] + m.hi[1]) / 2, (m.lo[2] + m.hi[2]) / 2); ctl.target.copy(c); cam.position.set(c.x + diag * .45, c.y - diag * .6, c.z + diag * .45); cam.near = diag / 100; cam.far = diag * 20; cam.updateProjectionMatrix(); ctl.update();
     const row = e.modes && e.modes[cs] && e.modes[cs][j];
-    cap.textContent = `${tool} default · ${p} · ${cs} · mode ${j + 1}` + (row ? ` · λ = ${fx(row.lam, 3)} · ${row.tag}${row.bc ? ' + BC' : ''} (Ev ${fx(100 * row.void, 0)} %${row.ratio ? ', Ev/Vv ' + fx(row.ratio, 2) : ''}, BC ${fx(100 * row.bcs, 0)} %)` : '') + ` · ${m.n.toLocaleString()} of ${m.n_in ? m.n_in.toLocaleString() : '?'} surface points`;
+    cap.textContent = `${tool} ${mrun} · ${p} · ${cs} · mode ${j + 1}` + (row ? ` · λ = ${fx(row.lam, 3)} · ${row.tag}${row.bc ? ' + BC' : ''} (Ev ${fx(100 * row.void, 0)} %${row.ratio ? ', Ev/Vv ' + fx(row.ratio, 2) : ''}, BC ${fx(100 * row.bcs, 0)} %)` : '') + ` · ${m.n.toLocaleString()} of ${m.n_in ? m.n_in.toLocaleString() : '?'} surface points`;
     $('cbm').innerHTML = cbarHTML(BLUE, '0', '1', '|φ| / max|φ| (mode shapes are scale-free)');
     table();
   }

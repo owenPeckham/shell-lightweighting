@@ -1,7 +1,7 @@
 # STATUS: lightweighting at the thesis requirements
 
 **Updated:** 2026-12-14 · **Plan:** `docs/lightweighting/PLAN.md` (approved, Owen 2026-12-14) · **Branch:** `study/lightweight-requirements` · **Machine:** Isambard-AI (login41), `check_env.sh` OK
-**State:** running
+**State:** closed (2026-12-14), awaiting Owen's review
 
 ## Next (resume here)
 0. After dshell array 9385748: rerun `source cshell/cluster/env.sh; R=/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting; python docs/lightweighting/region_map/region_map.py --cshell-root $R/runs_cshell/LWR --dshell-root $R/runs_dshell/LWR/default --fallback-dshell examples/dshell/runs --out docs/lightweighting/region_map` (17 s).
@@ -87,7 +87,7 @@ cshell uniformwall2 (two scalars d_u, a_u; ablation branch 459b313/012d303; jobs
 
 ## Per-region walls (PLAN §13), first matrix 9397173 @ a123e57 [measured]
 FD (coarse L-bracket, 15 regions): ∂V 1.1e-4, ∂ln c 1.1e-4, ∂ln λ1 (exact, with adjoint) 6.3e-5, aggregate 7.2e-5; dshell suite 23/23, constant_mass guard identical (9397174/5). L-bracket rw_default 3.98 % (walls 1.27/1.58/2.01 mm, 15 hollow; c/c* 0.980/0.985, λ1/λ* 1.41/1.10) vs shared wall 3.44 %. Cantilever and MBB were solid kept, BUT k = 0 was never optimised there (ranking by least violation), while rw_jointk08 MBB saved 5.96 % at k = 0. Fixed (always optimise k = 0, PLAN §3.3; ec50e7d). 15 rows rerun as rw2_* (array 9401756). The rw_* dirs are kept as a record.
-Merged into the study branch: walls (3a9a712), cshell report (conflicts resolved), ablation (ee7d7b7). Suites on ee7d7b7: cshell CPU 9401782 pass (no F/E); dshell 9402027 22 passed + 1 test-harness failure (test_walls `_out()` made a new mkdtemp per call), fixed and test_walls 5/5 passed (9404669); cshell GPU 9401783 running.
+Merged into the study branch: walls (3a9a712), cshell report (conflicts resolved), ablation (ee7d7b7). Suites on ee7d7b7: cshell CPU 9401782 pass (no F/E); dshell 9402027 22 passed + 1 test-harness failure (test_walls `_out()` made a new mkdtemp per call), fixed and test_walls 5/5 passed (9404669); cshell GPU 9401783 pass (no F/E).
 
 ## Known problems
 - cshell `summary.json` `governing` in lightweight runs was the old strength/buckling soft-min label ("buckling" while c binds). Fixed for future runs (governing = binding requirement); the report derives it from c/c* and λ1/λ*.
@@ -95,3 +95,24 @@ Merged into the study branch: walls (3a9a712), cshell report (conflicts resolved
 - Global/local tag: even the normalised rule (E_v > 0.5 and E_v ≥ 1.5 V_v) tags the L-bracket shell's strut-bow modes local (E_v/V_v 1.7–2.2; the solid mounts dilute V_v). Kept as provisional, with E_v and V_v reported; open question for Owen (per-region normalisation, or a cross-section-distortion measure, THEORY §4.4(c)).
 - Session restarted ~11:10 UTC; the dshell agent was auto-restarted; the cshell-ablation agent's report was lost (its commit 642b66b carries the results).
 - none yet
+
+
+## Closed (2026-12-14)
+
+**Final results** (mass saving, accepted designs meet c ≤ c* and λ1 ≥ λ* on both grids; compliance binds in every accepted default):
+
+| Part | cshell (default) | dshell per-region walls (rw2_default) | uniform shell (dshell rw_uniform / cshell uniformwall2) |
+|---|---|---|---|
+| Cantilever | 6.85 % | solid kept (best needs +0.3–0.5 % mass) | solid kept / solid kept |
+| L-bracket | 10.67 % | 3.98 % | 3.44 % / 3.2 % |
+| MBB | 19.10 % | 5.46 % (28 regions, walls 1.2–2.53 mm) | solid kept / solid kept |
+
+Report: `docs/cshell/reports/lightweight_requirements.html` (96/96 part-runs; job 9408208). All suites pass on the merged head (cshell CPU 9401782, GPU 9401783; dshell 9402027 + 9404669).
+
+**Ready to merge:** `study/lightweight-requirements` → main, after PR #4 (`worktree-cshell-lightweight`, which this branch contains). Your call; not done.
+
+**Kept:** run outputs `/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/runs_{cshell,dshell}/LWR*`; snapshots `/projects/.../shell-lightweighting/snapshots/` (job provenance); report geometry cache `/projects/.../shell-lightweighting/report_cache/`.
+
+**Can be deleted (after your OK):** worktrees `/projects/b6bl/owenpeckham.b6bl/home_data/worktrees/shell-lightweighting-{dshell,cshell-abl,creport,dreport,dwalls}` and their branches `study/lwr-{dshell,cshell-ablation,cshell-report,dshell-report,dshell-walls}` (all merged); superseded run dirs `runs_dshell/LWR/rw_{default,jointk08,jointk32,minreg0001,minreg0004}` (k = 0 defect; kept as a record unless you say otherwise), `runs_cshell/LWR/uniformwall` and `uniformwall2_ext459b313`; guard/test outputs `runs_cshell/LWR_guard`, `LWR_step_test`.
+
+**Open questions for Owen:** (1) global/local mode-tag definition (per-region normalisation or a cross-section-distortion measure); (2) merge order and timing; (3) whether to run the Abaqus re-analysis of the exported finals with the thesis BCs (FUTURE_WORK item 1); (4) dshell finer segmentation of long struts (the Cantilever is at break-even).

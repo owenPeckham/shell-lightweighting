@@ -59,13 +59,27 @@ CSHELL_RUNS = [  # name, group, short label, description
     ("dfamon", "dfam", "DfAM on", "λ1 constraint with printability DfAM: t_min 1.5 mm, wall bias 0.2 mm, v_min 3.0 mm / 30 mm³, escape holes"),
 ]
 DSHELL_RUNS = [
-    ("default", "main", "default", "lightweight search over (k, s): screen 4 k × 2 walls, refine 2 by secant, budget 20, check at 0.4 mm"),
-    ("uniform", "ablation", "uniform shell", "k = 0 forced (every region except mounts hollow), one wall s, budget 8"),
-    ("jointk08", "segmentation", "joint_k 0.8", "segmentation.joint_k = 0.8 (default 1.6)"),
-    ("jointk32", "segmentation", "joint_k 3.2", "segmentation.joint_k = 3.2"),
-    ("minreg0001", "segmentation", "min_region 0.001", "segmentation.min_region_fraction = 0.001 (default 0.002)"),
-    ("minreg0004", "segmentation", "min_region 0.004", "segmentation.min_region_fraction = 0.004"),
+    ("rw2_default", "main", "per-region walls", "per-region walls (search.walls = per_region, the new default) with the k = 0 fix: region set k from the screen, one wall s_r per hollow region by SLSQP with exact sensitivities, check at 0.4 mm (snapshot ec50e7d)"),
+    ("rw2_jointk08", "segmentation", "joint_k 0.8", "per-region walls, segmentation.joint_k = 0.8 (default 1.6)"),
+    ("rw2_jointk32", "segmentation", "joint_k 3.2", "per-region walls, segmentation.joint_k = 3.2"),
+    ("rw2_minreg0001", "segmentation", "min_region 0.001", "per-region walls, segmentation.min_region_fraction = 0.001 (default 0.002)"),
+    ("rw2_minreg0004", "segmentation", "min_region 0.004", "per-region walls, segmentation.min_region_fraction = 0.004"),
+    ("rw_sharedwall", "ablation", "shared wall (smooth cells)", "search.walls = shared on the new smooth partial-volume cells (snapshot a123e57)"),
+    ("rw_uniform", "ablation", "uniform shell (smooth cells)", "k = 0 forced, one wall s, new smooth cells (snapshot a123e57)"),
+    ("default", "old", "shared wall (first pass)", "first-pass dshell: one common wall s, step-wise subcell fill (snapshot 3bbe905); superseded as the main result by rw2_default"),
+    ("uniform", "old", "uniform shell (first pass)", "first pass: k = 0 forced, one wall s, budget 8 (snapshot 3bbe905)"),
+    ("jointk08", "old", "joint_k 0.8 (first pass)", "first pass, shared wall, segmentation.joint_k = 0.8"),
+    ("jointk32", "old", "joint_k 3.2 (first pass)", "first pass, shared wall, segmentation.joint_k = 3.2"),
+    ("minreg0001", "old", "min_region 0.001 (first pass)", "first pass, shared wall, min_region_fraction = 0.001"),
+    ("minreg0004", "old", "min_region 0.004 (first pass)", "first pass, shared wall, min_region_fraction = 0.004"),
+    ("rw_default", "record", "per-region, k = 0 defect", "RECORD ONLY: first per-region matrix (a123e57); k = 0 was not optimised when the screen predicted no feasible k, so solid-kept results are superseded by rw2_*"),
+    ("rw_jointk08", "record", "rw joint_k 0.8 (record)", "record only (k = 0 defect), joint_k 0.8"),
+    ("rw_jointk32", "record", "rw joint_k 3.2 (record)", "record only (k = 0 defect), joint_k 3.2"),
+    ("rw_minreg0001", "record", "rw min_region 0.001 (record)", "record only (k = 0 defect), min_region_fraction 0.001"),
+    ("rw_minreg0004", "record", "rw min_region 0.004 (record)", "record only (k = 0 defect), min_region_fraction 0.004"),
 ]
+D_MAIN, D_UNIF = "rw2_default", "rw_uniform"
+MASS_REF = {"Cantilever": 63.5, "L-bracket": 43.7, "MBB": 88.8}   # g, Owen (PLAN §13 C3), tolerance 1 %
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -320,6 +334,9 @@ def build_model(csv_path):
                          holes=ex.get("holes"), faces=ex.get("faces"), hollow_area=S.get("hollow_area_frac"),
                          closed_area=S.get("closed_area_frac"), timing=S.get("timing"),
                          shift_C0=(S.get("shift") or {}).get("C0"), shift_lam0=(S.get("shift") or {}).get("lam1_0"))
+                mc = (S.get("mass") or {}).get("solid_reference_check") or {}
+                e["mass_check"] = dict(solid_g=mc.get("solid_g", (S.get("mass") or {}).get("solid_g")), ref=mc.get("reference_g"),
+                                       rel=mc.get("rel_error"), ok=mc.get("ok"), final_g=(S.get("mass") or {}).get("final_g"))
                 if r and e.get("saving") is not None:
                     sv = (S.get("mass") or {}).get("saving")
                     if sv is not None and abs(sv - e["saving"]) > 1e-9:
@@ -336,7 +353,18 @@ def build_model(csv_path):
                          watertight=B.get("mesh watertight"), timings=S.get("timings s"),
                          ref_lams=(S.get("reference solid") or {}).get("lambdas"),
                          mode1_shares=(S.get("reference solid") or {}).get("mode 1 energy shares"),
-                         first_mode_shares=C.get("first-mode energy share near voids / clamps"))
+                         first_mode_shares=C.get("first-mode energy share near voids / clamps"),
+                         wall_mode=L.get("wall mode"), walls_mmm=L.get("walls min / median / max mm"), n_hollow=L.get("hollow regions"))
+                M = S.get("mass") or {}
+                mc = M.get("solid_reference_check") or {}
+                if M:
+                    e["mass_check"] = dict(solid_g=M.get("solid_g"), ref=mc.get("reference_g"), rel=mc.get("relative_error"),
+                                           ok=(mc.get("status") == "pass") if mc.get("status") else None, final_g=M.get("final_g"))
+                rp = os.path.join(d, "regions.csv")
+                if os.path.exists(rp):
+                    RG = list(csv.DictReader(open(rp)))
+                    if RG and "wall_mm" in RG[0]:
+                        e["regions"] = [[int(x["id"]), x["kind"], fnum(x.get("wall_mm")), x.get("final") or ""] for x in RG]
                 if r:
                     csv_c = e.get("c_opt")
                     js_c = C.get("c/c* (opt grid)")
@@ -371,13 +399,18 @@ def build_model(csv_path):
     lm = sorted({k for k, e in runs.items() if e.get("label_mismatch")})
     if lm:
         flags.append(f"cshell summary.json field opt.governing reads \"buckling\" in {len(lm)} accepted runs although c/c* sits on its "
-                     "target 1/(1+m) and λ1/λ* has slack (e.g. default MBB: c/c* 0.9804, λ1/λ* 1.140). The label appears to come from the "
-                     "legacy P/P0 logic; the report uses the constraint values.")
+                     "target 1/(1+m) and λ1/λ* has slack (e.g. default MBB: c/c* 0.9804, λ1/λ* 1.140). The label is the legacy strength/buckling soft-min label "
+                     "(STATUS: fixed in cshell for future runs); the report uses the constraint values.")
     for key, e in runs.items():
         if e["tool"] == "dshell" and e.get("done") and e.get("accepted") and e.get("watertight") is False:
             flags.append(f"{key}: accepted dshell final mesh is not watertight (summary.json 'mesh watertight': false); "
                          f"its STEP export is {'not ' if not (e.get('step') or {}).get('solid') else ''}a closed solid.")
             break
+    for key, e in runs.items():
+        if e["tool"] == "dshell" and e.get("done") and e.get("accepted") and e.get("l_opt") and e.get("l_chk") \
+                and abs(e["l_chk"] / e["l_opt"] - 1) > 0.1 and not e["run"].startswith("rw_"):
+            flags.append(f"{key}: lambda1/lambda* drops from {e['l_opt']:.3f} (opt grid, FE 0.8 mm) to {e['l_chk']:.3f} (check grid, FE 0.4 mm): "
+                         "the buckling ratio of the per-region design is grid-sensitive (accepted, since >= 1 on both; c/c* governs).")
     # P1 dshell solids at two FE sizes
     p1 = {}
     for part in PARTS:
@@ -436,10 +469,11 @@ def main_table(runs):
          '<th class="n">c/c* opt / check</th><th class="n">λ1/λ* opt / check</th><th>Governing</th><th>Design</th></tr></thead><tbody>']
     for part in PARTS:
         cs = runs[f"cshell|default|{part}"]
-        approaches = [("Solid (reference)", None), ("Uniform shell (dshell, k = 0)", runs[f"dshell|uniform|{part}"]),
-                      ("dshell (discrete regions)", runs[f"dshell|default|{part}"]), ("cshell (continuous)", cs)]
+        approaches = [("Solid (reference)", None), ("Uniform shell (dshell, k = 0)", runs[f"dshell|{D_UNIF}|{part}"]),
+                      ("dshell shared wall (first pass)", runs[f"dshell|default|{part}"]),
+                      ("dshell per-region walls", runs[f"dshell|{D_MAIN}|{part}"]), ("cshell (continuous)", cs)]
         for i, (lab, e) in enumerate(approaches):
-            pc = f'<td rowspan="4"><b>{part}</b></td>' if i == 0 else ""
+            pc = f'<td rowspan="5"><b>{part}</b></td>' if i == 0 else ""
             if e is None:
                 m = cs.get("solid_g")
                 h.append(f'<tr>{pc}<td>{lab}</td><td>—</td><td class="n">0 %</td><td class="n">1</td><td class="n">1</td><td>—</td>'
@@ -451,6 +485,8 @@ def main_table(runs):
             acc = e.get("accepted")
             gov = e.get("governing") or ("compliance (equal-mass argument, §5)" if not acc and e["tool"] == "dshell" else "—")
             des = e.get("design") or ""
+            if e.get("walls_mmm") and acc and all(w is not None for w in e["walls_mmm"]):
+                des = f'k = {(e.get("ds_k_s") or [None])[0]}, {e.get("n_hollow")} hollow regions, walls {" / ".join(f"{w:.2f}" for w in e["walls_mmm"])} mm (min / median / max)'
             if e["tool"] == "cshell" and e.get("wall"):
                 des = f'wall min {f3(e["wall"].get("min"), 2)} / median {f3(e["wall"].get("median"), 2)} mm; hollow {pct(e.get("hollow_area"), 0)} of surface'
             h.append(f'<tr>{pc}<td>{lab}</td><td>{state_badge(e)}</td><td class="n">{pct(e.get("saving"), 2) if acc else "0 %"}</td>'
@@ -496,19 +532,65 @@ def solids_table(runs, p1):
 
 
 def stress_table(runs):
-    h = ['<table class="tbl"><thead><tr><th>Part</th><th>Run</th><th class="n">yield factor solid → final</th><th class="n">strength factor solid → final</th>'
-         '<th>σ̄ definition</th></tr></thead><tbody>']
+    h = ['<table class="tbl"><thead><tr><th>Part</th><th>Run</th><th class="n"><span class="m">\\lambda_Y=\\sigma_y/\\bar\\sigma</span>, solid → final</th><th class="n"><span class="m">\\lambda_S=\\sigma_{UTS}/\\bar\\sigma</span>, solid → final</th>'
+         '<th><span class="m">\\bar\\sigma</span> definition</th></tr></thead><tbody>']
     for part in PARTS:
-        for tool, run in (("cshell", "default"), ("dshell", "default"), ("dshell", "uniform")):
+        for tool, run in (("cshell", "default"), ("dshell", D_MAIN), ("dshell", "default"), ("dshell", D_UNIF)):
             e = runs[f"{tool}|{run}|{part}"]
             if not e.get("done"):
                 continue
             fin_y = e.get("yf") if e.get("accepted") else None
             fin_s = e.get("sf") if e.get("accepted") else None
-            sdef = "p-norm of von Mises (calibrated)" if tool == "cshell" else "0.995 quantile of von Mises"
-            h.append(f'<tr><td>{part}</td><td>{tool} {run}</td><td class="n">{f3(e.get("yf0"), 2)} → {f3(fin_y, 2) if e.get("accepted") else "(solid kept)"}</td>'
+            sdef = "p-norm of von Mises (calibrated)" if tool == "cshell" else "0.995 quantile of von Mises outside the 2 mm BC zone"
+            h.append(f'<tr><td>{part}</td><td>{tool} {run}{" (first pass, shared wall)" if (tool, run) == ("dshell", "default") else ""}</td><td class="n">{f3(e.get("yf0"), 2)} → {f3(fin_y, 2) if e.get("accepted") else "(solid kept)"}</td>'
                      f'<td class="n">{f3(e.get("sf0"), 2)} → {f3(fin_s, 2) if e.get("accepted") else "(solid kept)"}</td><td>{sdef}</td></tr>')
     h.append('</tbody></table>')
+    return "".join(h)
+
+
+def walls_table(runs):
+    h = ['<table class="tbl"><thead><tr><th>Part</th><th>Variant</th><th>Decision</th><th class="n">Saving</th><th class="n">c/c* opt / check</th>'
+         '<th class="n">λ1/λ* opt / check</th><th class="n">walls min / median / max mm</th><th class="n">hollow regions</th></tr></thead><tbody>']
+    rows = [("default", "shared wall, step cells (first pass, 3bbe905)"), ("rw_sharedwall", "shared wall, smooth cells (a123e57)"),
+            (D_MAIN, "per-region walls, k = 0 fix (ec50e7d)"), ("rw_default", "per-region walls, k = 0 defect (record, a123e57)")]
+    for part in PARTS:
+        for i, (run, lab) in enumerate(rows):
+            e = runs[f"dshell|{run}|{part}"]
+            pc = f'<td rowspan="{len(rows)}"><b>{part}</b></td>' if i == 0 else ""
+            if not e.get("done"):
+                h.append(f"<tr>{pc}<td>{lab}</td><td>{state_badge(e)}</td><td colspan='5'>result not yet available</td></tr>")
+                continue
+            acc = e.get("accepted")
+            wm = e.get("walls_mmm")
+            if wm and any(w is None for w in wm):
+                wm = None
+            if not wm and acc and e.get("ds_k_s"):
+                wm = [e["ds_k_s"][1]] * 3
+            nh = e.get("n_hollow")
+            h.append(f'<tr>{pc}<td>{lab}</td><td>{state_badge(e)}</td><td class="n">{pct(e.get("saving"), 2) if acc else "0 %"}</td>'
+                     + (f'<td class="n">{f3(e.get("c_opt"), 4)} / {f3(e.get("c_chk"), 4)}</td><td class="n">{f3(e.get("l_opt"))} / {f3(e.get("l_chk"))}</td>'
+                        f'<td class="n">{" / ".join(f"{w:.2f}" for w in wm) if wm else "–"}</td><td class="n">{nh if nh is not None else "–"}</td>'
+                        if acc else '<td class="n">– (solid)</td><td class="n">– (solid)</td><td class="n">–</td><td class="n">–</td>') + "</tr>")
+    h.append("</tbody></table>")
+    return "".join(h)
+
+
+def mass_table(runs):
+    h = ['<table class="tbl"><thead><tr><th>Part</th><th class="n">reference g</th><th class="n">cshell solid g</th><th class="n">rel. error</th>'
+         '<th class="n">dshell solid g</th><th class="n">rel. error</th><th>within 1 %</th></tr></thead><tbody>']
+    for part in PARTS:
+        c = runs[f"cshell|default|{part}"].get("mass_check") or {}
+        d = next((runs[f"dshell|{r}|{part}"].get("mass_check") for r in (D_MAIN, "rw_sharedwall", "default") if runs[f"dshell|{r}|{part}"].get("mass_check")), None) or {}
+        ref = MASS_REF[part]
+        rc = None if c.get("solid_g") is None else c["solid_g"] / ref - 1
+        rd = None if d.get("solid_g") is None else d["solid_g"] / ref - 1
+        ok = all(x is not None and abs(x) <= 0.01 for x in (rc, rd))
+        h.append(f'<tr><td>{part}</td><td class="n">{ref:.1f}</td><td class="n">{f3(c.get("solid_g"), 2)}</td><td class="n">{"–" if rc is None else f"{100 * rc:+.2f} %"}</td>'
+                 f'<td class="n">{f3(d.get("solid_g"), 2)}</td><td class="n">{"–" if rd is None else f"{100 * rd:+.2f} %"}</td>'
+                 f'<td><span class="badge {"ok" if ok else "pend"}"><i></i>{"pass" if ok else "check"}</span></td></tr>')
+    h.append('</tbody></table><p class="note">Reference masses from Owen (PLAN §13 C3), PA11 1.04 g/cm³. cshell: <code>summary.json</code> '
+             '<code>mass.solid_g</code> (voxel solid at 0.4 mm); dshell: B-rep volume × density (<code>mass.solid_g</code>). '
+             'The relative error is recomputed here from those two numbers; the tools\' own checks (<code>solid_reference_check</code>) report the same.</p>')
     return "".join(h)
 
 
@@ -590,7 +672,7 @@ def main():
     for k, e in runs.items():
         R[k] = {x: e.get(x) for x in ("tool", "run", "part", "done", "state", "accepted", "saving", "c_opt", "c_chk", "l_opt", "l_chk",
                                        "margin", "wall_min", "wall_med", "hist", "modes", "wall_hist", "governing", "C0", "lam1_0",
-                                       "design", "tag1", "job", "elapsed", "reason")}
+                                       "design", "tag1", "job", "elapsed", "reason", "regions", "walls_mmm", "n_hollow")}
     DATAJ = dict(runs=R, cruns=[list(x) for x in CSHELL_RUNS], druns=[list(x) for x in DSHELL_RUNS], parts=PARTS, pr4=PR4,
                  abaqus=ABAQUS, region=rm, geom=G)
     payload = json.dumps(DATAJ, separators=(",", ":"), default=float).replace("</", "<\\/")
@@ -598,13 +680,13 @@ def main():
     # headline numbers per part
     tiles = []
     for part in PARTS:
-        cs, ds, us = (runs[f"cshell|default|{part}"], runs[f"dshell|default|{part}"], runs[f"dshell|uniform|{part}"])
+        cs, ds, us = (runs[f"cshell|default|{part}"], runs[f"dshell|{D_MAIN}|{part}"], runs[f"dshell|{D_UNIF}|{part}"])
         def sv(e):
             if not e.get("done"):
                 return "pending"
             return pct(e.get("saving"), 2) if e.get("accepted") else "0 % (solid kept)"
         tiles.append(f'<div class="tile"><div class="tile-h">{part}</div><div class="hero">{sv(cs)}</div><div class="tile-s">cshell mass saving</div>'
-                     f'<div class="tile-l">dshell {sv(ds)} · uniform shell {sv(us)} · PR #4 (P-based) {PR4[part]} %</div></div>')
+                     f'<div class="tile-l">dshell (per-region walls) {sv(ds)} · uniform shell {sv(us)} · PR #4 (P-based) {PR4[part]} %</div></div>')
 
     acc_c = sum(1 for e in done if e["tool"] == "cshell" and e.get("accepted"))
     acc_d = sum(1 for e in done if e["tool"] == "dshell" and e.get("accepted"))
@@ -629,7 +711,7 @@ def main():
     rep = {"@@THREE@@": V["three/build/three.min.js"] + "\n" + V["three/examples/js/controls/OrbitControls.js"],
            "@@KATEXJS@@": V["katex/dist/katex.min.js"], "@@KATEXCSS@@": V["katex/dist/katex.min.css"],
            "@@DATA@@": payload, "@@TILES@@": "".join(tiles), "@@TALLY@@": esc(tally), "@@MAINTABLE@@": main_table(runs),
-           "@@ALLRUNS@@": all_runs_table(runs), "@@SOLIDS@@": solids_table(runs, p1), "@@STRESS@@": stress_table(runs),
+           "@@ALLRUNS@@": all_runs_table(runs), "@@WALLS@@": walls_table(runs), "@@MASS@@": mass_table(runs), "@@SOLIDS@@": solids_table(runs, p1), "@@STRESS@@": stress_table(runs),
            "@@RESOURCES@@": resources_table(runs), "@@GATES@@": status_gates(status), "@@PENDING@@": pending_list(runs),
            "@@FLAGS@@": flags_html, "@@NFLAGS@@": (f"{len(flags)}, see §4.3." if flags else "none."), "@@GEOMNOTE@@": esc("; ".join(geom_note) or "no pre-rendered geometry found (run prerender.py)"),
            "@@RMPNG@@": (f'<img class="fig" alt="cshell hollow fraction and wall per dshell region" src="data:image/png;base64,{rm_png}">' if rm_png else "<p>pending</p>"),

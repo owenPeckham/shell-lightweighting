@@ -10,8 +10,8 @@ Items
   cfield_<run>_<Part>          cshell fields.vtp (outer design surface) with w, kind (0 hollow, 1 closed, 2 mount),
                                stress (von Mises, MPa); 30 k triangles for `default`, 10 k for the other runs
   cfinal_<Part>                cshell default final_design.stl (export, inner void surfaces included), ~60 k triangles
-  dfinal_<run>_<Part>          dshell final_design.stl of accepted designs (run `default` only), ~60 k triangles
-  modes_<tool>_<run>_<Part>    modes.npz of the default runs: solid and final, 3 modes, <= 5000 points each
+  dfinal_<run>_<Part>          dshell final_design.stl of accepted designs (runs `default`, `rw2_default`), ~60 k triangles
+  modes_<tool>_<run>_<Part>    modes.npz of the default runs (and dshell rw2_default): solid and final, 3 modes, <= 5000 points each
 
 Usage:  python prerender.py [--data <root with runs_cshell/ runs_dshell/>] [--cache <dir>] [--workers N] [--force]
 Data root defaults to $LWR_DATA, else /projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting.
@@ -149,16 +149,17 @@ def plan(data, cache, force):
         out = os.path.join(cache, f"cfinal_{part}.npz")
         if os.path.exists(st) and (force or not newer(out, [st])):
             jobs.append((f"cfinal_{part}", "mesh", ("cfinal", "cshell", "default", part, st, out, 60000)))
-        rd = os.path.join(rdd, "default", part)
-        st = os.path.join(rd, "final_design.stl")
-        out = os.path.join(cache, f"dfinal_default_{part}.npz")
-        if os.path.exists(st) and accepted_dshell(rd) and (force or not newer(out, [st])):
-            jobs.append((f"dfinal_default_{part}", "mesh", ("dfinal", "dshell", "default", part, st, out, 60000)))
-        for tool, root in (("cshell", rc), ("dshell", rdd)):
-            mz = os.path.join(root, "default", part, "modes.npz")
-            out = os.path.join(cache, f"modes_{tool}_default_{part}.npz")
+        for drun in ("default", "rw2_default"):
+            rd = os.path.join(rdd, drun, part)
+            st = os.path.join(rd, "final_design.stl")
+            out = os.path.join(cache, f"dfinal_{drun}_{part}.npz")
+            if os.path.exists(st) and accepted_dshell(rd) and (force or not newer(out, [st])):
+                jobs.append((f"dfinal_{drun}_{part}", "mesh", ("dfinal", "dshell", drun, part, st, out, 60000)))
+        for tool, root, run in (("cshell", rc, "default"), ("dshell", rdd, "default"), ("dshell", rdd, "rw2_default")):
+            mz = os.path.join(root, run, part, "modes.npz")
+            out = os.path.join(cache, f"modes_{tool}_{run}_{part}.npz")
             if os.path.exists(mz) and (force or not newer(out, [mz])):
-                jobs.append((f"modes_{tool}_default_{part}", "modes", (tool, "default", part, mz, out)))
+                jobs.append((f"modes_{tool}_{run}_{part}", "modes", (tool, run, part, mz, out)))
     return jobs
 
 
