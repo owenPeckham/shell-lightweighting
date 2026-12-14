@@ -239,6 +239,7 @@ def analyse(mesh, sol: dict, E: float, nu: float, clamped_xyz, bc_xyz, cell_kind
                 shares[kd] = float(e[cell_kind == kd].sum() / tot)
     out = dict(lam1=lam1, lams=[float(x) for x in lams], mu=[float(x) for x in mu], converged=bool(r["converged"]),
                iterations=int(sum(a["iterations"] for a in attempts)), residual=float(r["residuals"][0]),
+               residuals=[float(x) for x in r["residuals"]],
                attempts=attempts, t_build=t_build, t_eig=float(r["t"]) if len(attempts) == 1 else
                float(time.time() - t0 - t_build), n_ksigma_cells=int(mask.sum()), mode1_shares=shares,
                mode_near_bc_share=near_bc, flagged_near_bc=[i for i, s in enumerate(near_bc) if s > 0.5])

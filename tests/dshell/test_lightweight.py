@@ -50,9 +50,40 @@ def test_lightweight_tiny():
     """B2 rod in bending: hollowing outward raises I, so a lighter design meeting both requirements exists."""
     out = _out()
     optimise.run(os.path.join(GOLD, "b2_slender_lw.json"), {"output_dir": out, "report": {"enabled": True}})
-    info = _check_lightweight(os.path.join(out, "B2_slender_lw"))
+    rd = os.path.join(out, "B2_slender_lw")
+    info = _check_lightweight(rd)
     print("lightweight B2:", info["decision"], info["lightweight"]["evaluations"])
     assert info["decision"]["accepted"]
+    _check_modes(rd, info)
+
+
+def _check_modes(rd, info):
+    """Modes written by the run (PLAN §12 B1), the report pages, and the rebuild from the run directory."""
+    for f in ("modes.json", "modes.npz", "plots/08a_buckling_modes.png", "plots/08_capacity_modes.png", "report.pdf"):
+        assert os.path.isfile(os.path.join(rd, f)), f
+    J = json.load(open(os.path.join(rd, "modes.json")))
+    assert J["consistent"], J
+    sol = J["designs"]["solid"]
+    assert len(sol["modes"]) == 3 and all(m["tag"] == "global" for m in sol["modes"]) and sol["cavity_mm3"] == 0.0
+    lams = [m["lam"] for m in sol["modes"]]
+    assert lams == sorted(lams)
+    S = json.load(open(os.path.join(rd, "summary.json")))
+    cf = S["constraints (final design)"]
+    assert cf["lambda1/lambda* (opt grid)"] is not None and cf["first-mode tag"] in ("global", "local", "global + BC",
+                                                                                     "local + BC")
+    assert "baseline (solid)" not in S                          # heuristic capacities only as the diagnostic table
+    assert not os.path.isfile(os.path.join(rd, "plots", "report_log.txt")), open(os.path.join(rd, "plots", "report_log.txt")).read()
+    # rebuild from the run directory: lambda1 to 1e-3 of the run's and the same final design volume
+    r = subprocess.run([sys.executable, "-m", "dshell", "modes", rd, "--force"], cwd=ROOT, capture_output=True, text=True)
+    print(r.stdout[-1500:], r.stderr[-1500:])
+    assert r.returncode == 0
+    J2 = json.load(open(os.path.join(rd, "modes.json")))
+    for k in ("solid", "final"):
+        assert J2["designs"][k]["lam1_rel_diff"] <= 1e-3, (k, J2["designs"][k])
+        assert abs(J2["designs"][k]["lam1"] - J["designs"][k]["lam1"]) <= 1e-6 * J["designs"][k]["lam1"]
+    assert abs(J2["designs"]["final"]["V_ratio"] - info["lightweight"]["selected"]["V_ratio"]) < 1e-9
+    r = subprocess.run([sys.executable, "-m", "dshell", "report", rd], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-1500:]
 
 
 def test_lightweight_stays_solid():
@@ -88,3 +119,13 @@ def test_constant_mass_guard():
                         os.path.join(out, "B3_column_cm_new"), "--rtol", "1e-6"], capture_output=True, text=True)
     print(r.stdout[:2000])
     assert r.returncode == 0, r.stdout
+    # the constant_mass report still builds (heuristic capacity page, no mode page)
+    rd = os.path.join(out, "B3_column_cm_new")
+    r = subprocess.run([sys.executable, "-m", "dshell", "report", rd], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-1500:]
+    S = json.load(open(os.path.join(rd, "summary.json")))
+    assert "baseline (solid)" in S and "constraints (final design)" not in S
+    assert os.path.isfile(os.path.join(rd, "plots", "08_capacity_modes.png"))
+    assert not os.path.isfile(os.path.join(rd, "plots", "08a_buckling_modes.png"))
+    lg = os.path.join(rd, "plots", "report_log.txt")
+    print(open(lg).read() if os.path.isfile(lg) else "report: no figure failures")

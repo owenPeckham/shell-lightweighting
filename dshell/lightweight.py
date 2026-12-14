@@ -417,6 +417,16 @@ class Lightweight:
         r.timings["total"] = time.time() - t_all
         r.lw_info["peak_rss_GB"] = _peak_rss_gb()
         r.write_info(best_t, accepted)
+        if cfg["report"].get("modes", True):
+            try:                                # first 3 buckling modes of the solid and the final design (report page)
+                from . import modes
+                fin, refs = modes.final_spec(r.lw_info)
+                mj = modes.compute(r, fin, refs)
+                r.lw_info["modes"] = {k: dict(lams=[m["lam"] for m in v["modes"]], tags=[m["label"] for m in v["modes"]],
+                                              lam1_rel_diff=v.get("lam1_rel_diff")) for k, v in mj["designs"].items()}
+                r.write_info(best_t, accepted)
+            except Exception:
+                r.log("  modes failed:\n" + traceback.format_exc())
         if cfg["report"]["enabled"]:
             try:
                 from . import report
