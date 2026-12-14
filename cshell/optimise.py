@@ -727,6 +727,9 @@ def evaluate(ctx: Context, xi, phase: int, shift=None, D_comp: float | None = No
                              strength_factor=m["uts_MPa"] / sb, yield_factor0=m["yield_MPa"] / sb0,
                              strength_factor0=m["uts_MPa"] / sb0,
                              buckling_mu=[float(x) for x in (fe.get("mu_all") or [])])
+                # binding requirement (largest constraint usage): replaces the strength/buckling soft-min label
+                fe["governing"] = ("compliance" if fe["c_ratio"] >= 1.0 / max(fe["lam1_ratio"], 1e-300)
+                                   else "buckling")
             else:
                 floors = dict(K=bool(np.log(K) >= np.log(o["floor_stiffness"]) - tol),
                               P=bool(st.w_P == 0 or np.log(P) >= np.log(o["floor_capacity"]) - tol))

@@ -50,6 +50,12 @@ names in their text.
   the exported design; results and known issues in `docs/cshell/STATUS.md` §5 (Stage 2 comparison:
   `docs/cshell/VALIDATION.md` V6).
 
+### Reports (HTML, `docs/cshell/reports/`)
+
+| Report | Topic |
+| --- | --- |
+| [`lightweight_requirements.html`](docs/cshell/reports/lightweight_requirements.html) | Lightweighting at the thesis requirements (c ≤ c*, λ1 ≥ λ*): solid vs uniform shell vs dshell vs cshell on the three parts, sensitivities, ablations, modes, 3D views. Built by `docs/lightweighting/scripts/build_report.py` (rebuild: `sbatch docs/lightweighting/scripts/report_job.sh`); code on branch `study/lightweight-requirements`, not yet on main |
+
 ## How to run
 
 - **ushell**: install in Fusion 360 (see `README.md`), run from Utilities → Add-Ins.

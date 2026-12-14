@@ -25,14 +25,15 @@
 | Plan | d66c538 | PLAN.md | approved |
 | Owen's additions | 68c6436 | PLAN §11 | folded in |
 | P0 cshell guard | 047a512 golden (job 9381026, rep 9381299) vs wip1 (9381218) | `runs_cshell/LWR_guard/` | PASS rtol 1e-6 (old code not bit-reproducible: deviation, PLAN §11) |
-| P2 cshell retarget | bf5104f | GPU 9381220: FD floor_L 1.8e-4, floor_K 1.2e-5; 1 mock test fixed after | pass (CPU suite 9381222 pending) |
+| P2 cshell retarget | bf5104f | GPU 9381220: FD floor_L 1.8e-4, floor_K 1.2e-5; 1 mock test fixed after | pass (CPU suite: 9382746 pass) |
 | P2b cshell ablation switches | 642b66b (`study/lwr-cshell-ablation`) | FD V/V0 1.3e-5, floor_K 5.9e-5, floor_L 8.9e-5 (9382674, 9383337); guard PASS (9382134); full suites 9383179 / 9382752 pending | pass (suites pending) |
 | P1/P3 dshell | 05b7792 merged (404a02a) | 15 tests (9383791); Euler +0.06 %, plate −1.7 %; K_σ FD 1e-13; LOBPCG vs ARPACK 6e-10; constant_mass guard rtol 1e-6 (old code differs ~1e-13 run to run) | pass |
-| P4 solids dshell vs cshell (0.4 mm) | 9381723 vs 9381768 | c0 within 0.03 %, λ1,0 within 0.4 % on all three parts | pass |
+| P4 solids dshell vs cshell (0.4 mm) | 9381723 vs 9381768 | c0 within 0.03 %, λ1,0 within 0.45 % (L-bracket 0.44 %) on all three parts | pass |
 | cshell CPU suite (90 min) | 047a512 (9382745) vs bf5104f (9382746) | no F/E markers, no FAILED lines in either (pytest count line missing from both logs) | pass |
 | cshell ablation array | 642b66b (9384215) | 12/12 complete; taper saving falls with length (MBB 19.3/19.3/19.1/18.8 % for 0/1.5/3/6 mm); uniformwall (d = 0) solid as expected | done |
-| B3 region map (provisional) | 9eaeb32 | pre-study dshell segmentation; area sums vs summary ≤ 4.6e-5; rerun after dshell array 9385748 (command in region_map.py docstring / analyst note) | provisional |
+| B3 region map (provisional) | 9eaeb32 | pre-study dshell segmentation; area sums vs summary ≤ 4.6e-5; rerun after dshell array 9385748 (command in region_map.py docstring / analyst note) | final (rerun with study segmentation, ≤ 1.7e-4) |
 | B1/B2 dshell report | c2b033f (merged) | `python -m dshell modes`; mode page + c*/λ* pages; 18 passed (9389473); λ1 from modes vs runs ≤ 6e-12 on all 18; re-tag array 9389472 | pass |
+| Report | 94dfd78 + scripts | `docs/cshell/reports/lightweight_requirements.html` (13.2 MB, 58/60 part-runs); rebuild `sbatch docs/lightweighting/scripts/report_job.sh` | built (pending: uniformwall2, cshell modes) |
 | STEP export (D7) | bf5104f | 9381468: MBB LW1 3.76 M → 200 k faces, STEP vol rel −1.3e-4, 5.3 min, 5.8 GB | pass |
 
 ## Jobs and agents in flight
@@ -62,7 +63,7 @@ cshell default lightweight, array 9381768 @ bf5104f, `runs_cshell/LWR/default/<P
 Compliance binds on all three; λ1 has slack. MBB solid differs from Abaqus by BC (Abaqus: floor contact under the central feet; tools: bolt holes only). The P-based PR #4 savings were 2.4 / 3.9 / 14.9 %.
 
 dshell matrix, array 9385748 @ 3bbe905 (18/18 COMPLETED, 7–42 min, 2.5–12 GB) [measured]:
-- Cantilever, MBB: solid kept in every variant (default, uniform, joint_k 0.8/3.2, min_region_fraction 0.001/0.004). Rigorous for the uniform shell: at the wall where V/V0 = 1.000, c/c* = 0.988 (Cantilever) and 1.064 (MBB) > 1/1.02, and c falls monotonically with s, so no mass-saving uniform shell is feasible. Region-set screens show the same trend (ln–ln fits).
+- Cantilever, MBB: solid kept in every variant (default, uniform, joint_k 0.8/3.2, min_region_fraction 0.001/0.004). Rigorous for the uniform shell: at the wall where V/V0 = 1.000, c/c* = 0.988 (Cantilever) and 1.064 (MBB) > 1/1.02, and c falls monotonically with s, so no mass-saving uniform shell is feasible at the study margin m = 0.02 (at m = 0 the Cantilever is not ruled out: c/c* 0.988 < 1 at equal mass, so a small saving may exist). Region-set screens show the same trend (ln–ln fits).
 - L-bracket: 3.39 % saving in every variant (winner k = 0, uniform shell, s = 1.685 mm), c/c* 0.980 / 0.986, λ1/λ* 1.695 / 1.690 (opt / 0.4 mm check); first mode local (80 % energy near voids).
 - Segmentation sensitivity: no effect on the decision (all variants pick k = 0 or solid).
 Region map rerun with the study dshell segmentation: 38 part-runs, area sums vs summary ≤ 1.7e-4.
@@ -80,6 +81,8 @@ The strength constraint costs mass only on the L-bracket. DfAM costs mass on all
 |---|---|---|---|
 
 ## Known problems
+- cshell `summary.json` `governing` in lightweight runs was the old strength/buckling soft-min label ("buckling" while c binds). Fixed for future runs (governing = binding requirement); the report derives it from c/c* and λ1/λ*.
+- dshell final meshes (e.g. L-bracket) are not watertight, so their STEP is not a closed solid. Limitation for the Abaqus re-analysis.
 - Global/local tag: even the normalised rule (E_v > 0.5 and E_v ≥ 1.5 V_v) tags the L-bracket shell's strut-bow modes local (E_v/V_v 1.7–2.2; the solid mounts dilute V_v). Kept as provisional, with E_v and V_v reported; open question for Owen (per-region normalisation, or a cross-section-distortion measure, THEORY §4.4(c)).
 - Session restarted ~11:10 UTC; the dshell agent was auto-restarted; the cshell-ablation agent's report was lost (its commit 642b66b carries the results).
 - none yet

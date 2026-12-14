@@ -106,7 +106,7 @@ ol li,ul li{margin:3px 0}
 <h3>2.6 DfAM off and the resolution floor</h3>
 <p>Both tools run with printability (DfAM) features off: no escape holes, no wall bias, no keep-outs. The only geometric limits are numerical: minimum wall <span class="m">t_{\min}=3\times0.4=1.2</span> mm (three elements of the finest grid through a wall), minimum void 0.8 mm, sealed voids smaller than <span class="m">(0.8\ \mathrm{mm})^3</span> filled. The <i>dfamon</i> runs restore the printability values (§3.5).</p>
 <h3>2.7 Buckling-mode tags</h3>
-<p>For mode <span class="m">\varphi</span> the element strain energy is <span class="m">U_e=\tfrac12\varphi_e^{\mathsf T}K_e\varphi_e</span>. A mode is <b>local</b> if more than 50 % of <span class="m">\sum U_e</span> lies within <span class="m">3t_{\min}=3.6</span> mm of an interior void surface, otherwise <b>global</b>; it is also tagged <b>BC</b> if more than 50 % lies within 2 mm of a clamped node. Same rule in both tools.</p>
+<p>For mode <span class="m">\varphi</span> the element strain energy is <span class="m">U_e=\tfrac12\varphi_e^{\mathsf T}K_e\varphi_e</span>. Let <span class="m">E_v</span> be the share of <span class="m">\sum U_e</span> in cells within <span class="m">3t_{\min}=3.6</span> mm of an interior void surface and <span class="m">V_v</span> the share of material volume in the same cells. A mode is <b>local</b> iff <span class="m">E_v&gt;0.5</span> and <span class="m">E_v\ge 1.5\,V_v</span> (energy concentrated near the cavity more than the material is), otherwise <b>global</b>; it is also tagged <b>BC</b> if more than 50 % of the energy lies within 2 mm of a clamped node. This is the revised rule (provisional, STATUS 2026-12-14): the planned rule, <span class="m">E_v&gt;0.5</span> alone, tagged every mode of a thin shell local because <span class="m">V_v\approx0.9</span> there. Even the revised rule tags the L-bracket shell's strut-bow modes local (<span class="m">E_v/V_v</span> 1.7–2.2), so read the tags with the ratios shown in §3.7.</p>
 
 <!-- ================================================================== 3 -->
 <h2 id="s3">3 Results</h2>
@@ -175,13 +175,13 @@ ol li,ul li{margin:3px 0}
 <h2 id="s4">4 Verification</h2>
 <h3>4.1 What was checked</h3>
 <ul>
-<li><b>Gradients (cshell).</b> Central-difference directional checks with <span class="m">\gamma</span> fixed: <span class="m">g_\lambda</span> (floor_L) 1.8·10⁻⁴, <span class="m">g_c</span> (floor_K) 1.2·10⁻⁵ relative (target &lt; 10⁻³; GPU job 9381220). Ablation switches: V/V<sub>0</sub> 1.3·10⁻⁵, floor_K 5.9·10⁻⁵, floor_L 8.9·10⁻⁵ (9382674, 9383337).</li>
-<li><b>dshell buckling against analysis.</b> Clamped-free Euler column: +0.24, +0.11, +0.06 % at 2, 4, 8 cells across (converging; target ≤ 3 %). Simply supported square plate, b/t = 20, 4 cells through t: −1.7 % (≤ 5 %; ~1.4 % is transverse shear). <span class="m">K_\sigma</span> symmetric, zero on rigid translations, equal to the Hessian of the frozen-stress Green–Lagrange energy to 10⁻¹³; LOBPCG equals ARPACK/LU to 6·10⁻¹⁰.</li>
+<li><b>Gradients (cshell).</b> Central-difference directional checks with <span class="m">\gamma</span> fixed: <span class="m">g_\lambda</span> (floor_L) 1.8·10<sup>−4</sup>, <span class="m">g_c</span> (floor_K) 1.2·10<sup>−5</sup> relative (target &lt; 10<sup>−3</sup>; GPU job 9381220). Ablation switches: V/V<sub>0</sub> 1.3·10<sup>−5</sup>, floor_K 5.9·10<sup>−5</sup>, floor_L 8.9·10<sup>−5</sup> (9382674, 9383337).</li>
+<li><b>dshell buckling against analysis.</b> Clamped-free Euler column: +0.24, +0.11, +0.06 % at 2, 4, 8 cells across (converging; target ≤ 3 %). Simply supported square plate, b/t = 20, 4 cells through t: −1.7 % (≤ 5 %; ~1.4 % is transverse shear). <span class="m">K_\sigma</span> symmetric, zero on rigid translations, equal to the Hessian of the frozen-stress Green–Lagrange energy to 10<sup>−13</sup>; LOBPCG equals ARPACK/LU to 6·10<sup>−10</sup>.</li>
 <li><b>dshell against cshell on the solids</b> (§3.8): <span class="m">c_0</span> within 0.03 %, <span class="m">\lambda_{1,0}</span> within 0.45 % at 0.4 mm (target ≤ 5 %).</li>
-<li><b>Regression guards.</b> The unchanged code is not bit-reproducible run to run (cshell: GPU atomics, ~10⁻⁷ in J; dshell: pyamg prolongators, ~10⁻¹³), so the planned "bit-exact" guard was replaced by rtol 10⁻⁶ (deviation recorded in PLAN §11). cshell weighted mode and dshell constant-mass mode pass at that tolerance.</li>
+<li><b>Regression guards.</b> The unchanged code is not bit-reproducible run to run (cshell: GPU atomics, ~10<sup>−7</sup> in J; dshell: pyamg prolongators, ~10<sup>−13</sup>), so the planned "bit-exact" guard was replaced by rtol 10<sup>−6</sup> (deviation recorded in PLAN §11). cshell weighted mode and dshell constant-mass mode pass at that tolerance.</li>
 <li><b>Test suites.</b> dshell 15 tests pass (aarch64). cshell CPU suites of the old and new code show no failures (the pytest count line is missing from both logs).</li>
-<li><b>Acceptance on two grids</b> for every accepted design (§2.3), and mode-table λ<sub>1</sub> against the run's λ<sub>1</sub> (dshell: ≤ 10⁻¹¹ relative).</li>
-<li><b>STEP export</b> (cshell, MBB): 3.76 M → 200 k faces, STEP volume −1.3·10⁻⁴ relative.</li>
+<li><b>Acceptance on two grids</b> for every accepted design (§2.3), and mode-table λ<sub>1</sub> against the run's λ<sub>1</sub> (dshell: ≤ 10<sup>−11</sup> relative).</li>
+<li><b>STEP export</b> (cshell, MBB): 3.76 M → 200 k faces, STEP volume −1.3·10<sup>−4</sup> relative.</li>
 </ul>
 <h3>4.2 Gate table (STATUS.md, verbatim)</h3>
 <div class="tblwrap">@@GATES@@</div>
@@ -202,7 +202,7 @@ ol li,ul li{margin:3px 0}
 <li><b>dshell's only saving is the L-bracket uniform shell</b> (k = 0 in every variant, so the segmentation sensitivity cannot change the decision). Its first buckling mode is local (80 % of the energy near the cavity), and its final mesh is not watertight; the STEP export is a faceted shape, not a closed solid.</li>
 <li><b>cshell uniform wall with d = 0 is degenerate.</b> Removing material only inward, with no outward offset, can only lower the stiffness (c rises monotonically as material is removed), so the only feasible point is the solid; all three parts returned the solid. The redefined two-scalar variant (<i>uniformwall2</i>) is the meaningful comparator: <span id="uw2state"></span></li>
 <li><b>Zero margin fails on the shifted grid.</b> With <span class="m">m=0</span> the optimiser drives <span class="m">c/c^*</span> to 1.000 and the ½h<sub>e</sub> shift moves it to 1.0007–1.0010: rejected on all three parts. The default <span class="m">m=0.02</span> is the evidence-based choice; it costs about 1 percentage point of saving against the (rejected) margin0 designs.</li>
-<li><b>Compliance governs every accepted design; λ<sub>1</sub> has slack</b> <span id="lamslack"></span>. Hollowing at constant stiffness raises λ<sub>1</sub> here; buckling would only govern with an absolute λ* well above the solid's.</li>
+<li><b>Compliance governs every accepted default design; λ<sub>1</sub> has slack</b> <span id="lamslack"></span>. λ<sub>1</sub> comes close to binding only with DfAM on (§3.5, see the run table in §3.11). Hollowing at constant stiffness raises λ<sub>1</sub> here; buckling would only govern with an absolute λ* well above the solid's.</li>
 <li><b>Model limits.</b> Linear elasticity, linear (eigenvalue) buckling without knock-down or imperfections, a voxel grid that resolves the 1.2 mm floor with 3 elements at 0.4 mm (dshell optimises at 0.8 mm, 1.5 elements, and relies on the 0.4 mm check). Thin-walled shells are imperfection-sensitive; a knock-down would matter only where λ<sub>1</sub> is close to binding.</li>
 <li><b>Boundary conditions differ from the thesis Abaqus models</b> (§3.8), decisively for the MBB.</li>
 </ul>
@@ -216,6 +216,7 @@ ol li,ul li{margin:3px 0}
 <li>Should the thesis report the d = 0 uniform-wall rows at all, or only <i>uniformwall2</i> with a sentence on why d = 0 is infeasible?</li>
 <li>cshell <code>summary.json</code> labels the governing constraint "buckling" where compliance binds (§4.3). Fix the label in cshell (legacy P/P<sub>0</sub> logic), or leave it and rely on the ratios?</li>
 <li>Is a non-closed faceted STEP of the dshell L-bracket acceptable for an Abaqus re-analysis, or should dshell's export be made watertight first?</li>
+<li>Mode tags: keep the revised local/global rule (E<sub>v</sub> &gt; 0.5 and E<sub>v</sub> ≥ 1.5 V<sub>v</sub>), or normalise per region, or use a cross-section-distortion measure? The L-bracket shell's strut-bow modes are tagged local under the current rule.</li>
 <li>P/P<sub>0</sub> against λ<sub>1</sub> on the L-bracket (7.1 % against 10.7 %): which capacity measure does the thesis argue for?</li>
 </ol>
 <p><b>Future work:</b> Abaqus re-analysis of the accepted designs with the thesis BCs; per-class walls in dshell (one wall per strut/joint class); nonlinear buckling with imperfections for the local modes; x86_64 test run; DfAM-on comparison for dshell.</p>
@@ -298,7 +299,7 @@ function xy(el, o) {
   S('line', {x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css('--axis')}, gr);
   S('text', {x: (m.l + W - m.r) / 2, y: H - 6, 'text-anchor': 'middle'}, gr).textContent = o.xlab || '';
   S('text', {x: 12, y: (m.t + H - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})`}, gr).textContent = o.ylab || '';
-  (o.hl || []).forEach(h => { if (h.y < y0 || h.y > y1) return; S('line', {x1: m.l, x2: W - m.r, y1: Y(h.y), y2: Y(h.y), stroke: css('--ink2'), 'stroke-dasharray': '4 3', 'stroke-width': 1}, gr); S('text', {x: W - m.r - 2, y: Y(h.y) - 4, 'text-anchor': 'end'}, gr).textContent = h.label; });
+  (o.hl || []).forEach((h, hi) => { if (h.y < y0 || h.y > y1) return; S('line', {x1: m.l, x2: W - m.r, y1: Y(h.y), y2: Y(h.y), stroke: css('--ink2'), 'stroke-dasharray': '4 3', 'stroke-width': 1}, gr); S('text', {x: hi % 2 ? m.l + 4 : W - m.r - 2, y: Y(h.y) - 4, 'text-anchor': hi % 2 ? 'start' : 'end'}, gr).textContent = h.label; });
   (o.vl || []).forEach(v => { S('line', {x1: X(v.x), x2: X(v.x), y1: m.t, y2: H - m.b, stroke: css('--axis'), 'stroke-dasharray': '3 3'}, gr); S('text', {x: X(v.x) + 3, y: m.t + 10}, gr).textContent = v.label; });
   const pts = [];
   o.series.forEach(s => {
@@ -561,7 +562,7 @@ const V3 = window.V3 = (function () {
   function setClip() { const ax = +$('g_axis').value, t = +$('g_clip').value; const part = $('g_part').value; const s = G.solid[part] || Object.values(G.cfield)[0]; if (!s) return;
     if (ax < 0) { plane.normal.set(0, 0, -1); plane.constant = 1e6; return; } const n = [0, 0, 0]; n[ax] = -1; plane.normal.set(...n); plane.constant = s.lo[ax] + t * (s.hi[ax] - s.lo[ax]); }
   function frame() { const part = $('g_part').value; const s = G.solid[part]; if (!s) return; const c = new THREE.Vector3(...[0, 1, 2].map(k => (s.lo[k] + s.hi[k]) / 2)); const dg = Math.hypot(...[0, 1, 2].map(k => s.hi[k] - s.lo[k]));
-    panes[0].ctl.target.copy(c); camera.position.set(c.x + dg * 0.45, c.y - dg * 0.6, c.z + dg * 0.45); camera.near = dg / 100; camera.far = dg * 20; camera.updateProjectionMatrix(); panes.forEach(p => p.ctl.update()); }
+    panes[0].ctl.target.copy(c); camera.position.set(c.x + dg * 0.55, c.y - dg * 0.75, c.z + dg * 0.55); camera.near = dg / 100; camera.far = dg * 20; camera.updateProjectionMatrix(); panes.forEach(p => p.ctl.update()); }
   function setPart() { const part = $('g_part').value; const o = options(part);
     const lv = $('g_l').value, rv = $('g_r').value; fillSel('g_l', o); fillSel('g_r', o);
     $('g_l').value = o.some(x => x[0] === lv) && curPart ? lv : 'solid'; $('g_r').value = o.some(x => x[0] === rv) && curPart ? rv : (o.find(x => x[0] === 'cfield|default') ? 'cfield|default' : o[o.length - 1][0]);
@@ -579,10 +580,10 @@ const V3 = window.V3 = (function () {
 // ---------------------------------------------------------------- modes viewer
 const MV = window.MV = (function () {
   fillSel('m_part', PARTS, 'L-bracket');
-  function table() { const p = $('m_part').value; let h = '<table class="tbl"><thead><tr><th>tool · run</th><th>design</th><th class="n">λ1</th><th class="n">λ2</th><th class="n">λ3</th><th>tags (void / BC energy share)</th></tr></thead><tbody>';
+  function table() { const p = $('m_part').value; let h = '<table class="tbl"><thead><tr><th>tool · run</th><th>design</th><th class="n">λ1</th><th class="n">λ2</th><th class="n">λ3</th><th>tags (E<sub>v</sub> = energy share near cavities, V<sub>v</sub> = volume share there; BC = energy share near clamps)</th></tr></thead><tbody>';
     let any = false;
     [...D.cruns.map(r => ['cshell', r[0]]), ...D.druns.map(r => ['dshell', r[0]])].forEach(([t, r]) => { const e = R(t, r, p); if (!e.modes) return; any = true;
-      ['solid', 'final'].forEach(c => { const M = e.modes[c] || []; if (!M.length) return; h += `<tr><td>${t} · ${r}</td><td>${c}</td>${[0, 1, 2].map(j => `<td class="n">${M[j] ? fx(M[j].lam, 3) : '–'}</td>`).join('')}<td>${M.map(x => `${x.tag}${x.bc ? '+BC' : ''} (${fx(100 * x.void, 0)} / ${fx(100 * x.bcs, 0)} %)`).join('; ')}</td></tr>`; }); });
+      ['solid', 'final'].forEach(c => { const M = e.modes[c] || []; if (!M.length) return; h += `<tr><td>${t} · ${r}</td><td>${c}</td>${[0, 1, 2].map(j => `<td class="n">${M[j] ? fx(M[j].lam, 3) : '–'}</td>`).join('')}<td>${M.map(x => `${x.tag}${x.bc ? '+BC' : ''} (E<sub>v</sub> ${fx(100 * x.void, 0)} %${x.ratio !== null && x.ratio !== undefined ? ', E<sub>v</sub>/V<sub>v</sub> ' + fx(x.ratio, 2) : ''}; BC ${fx(100 * x.bcs, 0)} %)`).join('; ')}</td></tr>`; }); });
     h += '</tbody></table>'; const pend = D.cruns.filter(r => R('cshell', r[0], p).done && !R('cshell', r[0], p).modes).length;
     $('m_tbl').innerHTML = (any ? h : '<p class="note">no modes.json yet for this part</p>') + `<p class="note">${pend ? pend + ' finished cshell runs of this part have no modes.json yet (pending, B1 regeneration).' : ''} Solid rows of a solid-kept run repeat the reference.</p>`; }
   if (!webglOK() || typeof THREE === 'undefined') { $('m_part').onchange = table; table(); return null; }
@@ -601,10 +602,10 @@ const MV = window.MV = (function () {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3)); const col = new Float32Array(base.length);
     for (let i = 0; i < m.n; i++) { const a = Math.hypot(phi[3 * i], phi[3 * i + 1], phi[3 * i + 2]); const c = lerpRamp(BLUE, a); col.set(c, 3 * i); }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    pts = new THREE.Points(g, new THREE.PointsMaterial({size: diag / 260, vertexColors: true})); sc.add(pts);
+    pts = new THREE.Points(g, new THREE.PointsMaterial({size: diag / 140, vertexColors: true})); sc.add(pts);
     const c = new THREE.Vector3((m.lo[0] + m.hi[0]) / 2, (m.lo[1] + m.hi[1]) / 2, (m.lo[2] + m.hi[2]) / 2); ctl.target.copy(c); cam.position.set(c.x + diag * .45, c.y - diag * .6, c.z + diag * .45); cam.near = diag / 100; cam.far = diag * 20; cam.updateProjectionMatrix(); ctl.update();
     const row = e.modes && e.modes[cs] && e.modes[cs][j];
-    cap.textContent = `${tool} default · ${p} · ${cs} · mode ${j + 1}` + (row ? ` · λ = ${fx(row.lam, 3)} · ${row.tag}${row.bc ? ' + BC' : ''} (void ${fx(100 * row.void, 0)} %, BC ${fx(100 * row.bcs, 0)} %)` : '') + ` · ${m.n.toLocaleString()} of ${m.n_in ? m.n_in.toLocaleString() : '?'} surface points`;
+    cap.textContent = `${tool} default · ${p} · ${cs} · mode ${j + 1}` + (row ? ` · λ = ${fx(row.lam, 3)} · ${row.tag}${row.bc ? ' + BC' : ''} (Ev ${fx(100 * row.void, 0)} %${row.ratio ? ', Ev/Vv ' + fx(row.ratio, 2) : ''}, BC ${fx(100 * row.bcs, 0)} %)` : '') + ` · ${m.n.toLocaleString()} of ${m.n_in ? m.n_in.toLocaleString() : '?'} surface points`;
     $('cbm').innerHTML = cbarHTML(BLUE, '0', '1', '|φ| / max|φ| (mode shapes are scale-free)');
     table();
   }

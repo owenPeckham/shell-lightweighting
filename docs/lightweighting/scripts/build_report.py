@@ -164,7 +164,8 @@ def modes_table(tool, d):
         else:
             rows = (J.get(case) or {}).get("rows") or []
         out[case] = [dict(j=r.get("j", i + 1), lam=fnum(r.get("lam")), tag=r.get("tag"), bc=bool(r.get("bc")),
-                          void=fnum(r.get("void_share")), bcs=fnum(r.get("bc_share"))) for i, r in enumerate(rows)]
+                          void=fnum(r.get("void_share")), bcs=fnum(r.get("bc_share")),
+                          vv=fnum(r.get("void_volume_share")), ratio=fnum(r.get("void_ratio"))) for i, r in enumerate(rows)]
     chk = J.get("check") or {}
     out["consistent"] = chk.get("consistent") if tool == "cshell" else all(
         ((J.get("designs") or {}).get(c) or {}).get("consistent", True) for c in ("solid", "final"))
@@ -348,7 +349,8 @@ def build_model(csv_path):
             if not r:
                 e["state"] = "RUNNING" if (S is None and e["present"]) else ("PENDING" if not e["present"] else "UNCOLLECTED")
             elif r.get("state") != "COMPLETED" or not S:
-                e["state"] = r.get("state") or "RUNNING"
+                st = (r.get("state") or "RUNNING").split(" by ")[0]
+                e["state"] = st if S or st == "RUNNING" else f"{st}, no summary.json"
             e["done"] = bool(S) and e.get("state") == "COMPLETED"
             e["hist"] = (read_hist_cshell if tool == "cshell" else read_hist_dshell)(os.path.join(d, "history.csv")) if e["done"] else None
             e["modes"] = modes_table(tool, d) if e["present"] else None
