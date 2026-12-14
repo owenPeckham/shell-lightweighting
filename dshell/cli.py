@@ -1,4 +1,4 @@
-"""Command line: python -m dshell {run, reference, faces, report, modes, init} ..."""
+"""Command line: python -m dshell {run, reference, faces, report, modes, export, init} ..."""
 from __future__ import annotations
 
 import argparse
@@ -85,6 +85,19 @@ def cmd_modes(a):
     return 2 if bad else 0
 
 
+def cmd_export(a):
+    from . import export
+    bad = 0
+    for d in a.run_dirs:
+        b = export.export_run_dir(d, step=not a.no_step)
+        if b:
+            bad += int(not b.get("passed") or (b.get("STEP") is not None and not b["STEP"].get("closed_solid")))
+        if a.report:
+            from . import report
+            report.write_report(d)
+    return 2 if bad else 0
+
+
 def cmd_init(a):
     """Template config: the smallest cylinder radius that occurs at least twice (bolt holes) as supports."""
     from collections import Counter
@@ -133,6 +146,13 @@ def main(argv=None):
     md.add_argument("run_dirs", nargs="+")
     md.add_argument("--force", action="store_true", help="recompute even if modes.json exists")
     md.set_defaults(func=cmd_modes)
+    ex = sub.add_parser("export", help="rewrite final_design.stl/.step of finished lightweight run directories as "
+                                       "watertight multi-shell solids (old STL kept as final_design_raw.stl; exit 2 "
+                                       "if a check fails)")
+    ex.add_argument("run_dirs", nargs="+")
+    ex.add_argument("--no-step", action="store_true", help="STL only")
+    ex.add_argument("--report", action="store_true", help="also rewrite report.pdf/summary")
+    ex.set_defaults(func=cmd_export)
     i = sub.add_parser("init", help="write a template config for a STEP file")
     i.add_argument("step")
     i.add_argument("--out")

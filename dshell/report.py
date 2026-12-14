@@ -198,6 +198,8 @@ def compute_summary(c: Ctx) -> dict:
         first = ["decision", "constraints (final design)", "requirements", "constraint table",
                  "strength (reported only, not a constraint)", "buckling modes (opt grid)"]
         S = {**{k: S[k] for k in first if k in S}, **{k: v for k, v in S.items() if k not in first}}
+    if I.get("final_mesh"):
+        S["final mesh"] = I["final_mesh"]                # watertight export checks (dshell/export.py)
     S["grid"] = I.get("grid")
     S["timings s"] = I.get("timings")
     pv = I.get("provenance", {})

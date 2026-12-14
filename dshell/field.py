@@ -269,13 +269,20 @@ class PartGrid:
         cc = [self.ix[i][np.clip(centre_fine[:, i], 0, self.shape[i] - 1)] for i in range(3)]
         return label_ext_c[cc[0], cc[1], cc[2]]
 
-    def export_mesh(self, psi, path=None, step=1):
-        """Marching-cubes surface of psi = 0 (optionally subsampled by `step`)."""
-        from skimage.measure import marching_cubes
+    def export_mesh(self, psi, path=None, step=1, watertight=True, min_volume=0.5):
+        """Surface of psi = 0 as a trimesh (optionally subsampled by `step`). watertight (default): closed, manifold,
+        oriented multi-shell surface of dshell.export (shells below min_volume mm3 dropped); else the raw
+        marching-cubes surface (open at the grid boundary, non-manifold where iso-values are exactly 0)."""
         import trimesh
         a = psi[::step, ::step, ::step]
-        v, f, _, _ = marching_cubes(-a, 0.0, spacing=(self.h * step,) * 3)
-        m = trimesh.Trimesh(v + self.lo, f[:, ::-1], process=True)
+        if watertight:
+            from .export import watertight_mesh
+            V, F, _ = watertight_mesh(a, self.h * step, self.lo, min_volume)
+            m = trimesh.Trimesh(V, F, process=False)
+        else:
+            from skimage.measure import marching_cubes
+            v, f, _, _ = marching_cubes(-a, 0.0, spacing=(self.h * step,) * 3)
+            m = trimesh.Trimesh(v + self.lo, f[:, ::-1], process=True)
         if path:
             m.export(path)
         return m
