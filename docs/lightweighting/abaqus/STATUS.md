@@ -6,7 +6,7 @@ Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WOR
 (`designs/`, `runs/<tag>/`, `code/<sha>/` job snapshots, `lists/`, `venv/`). Logs `~/shell-lightweighting/logs/`.
 
 ## Next (resume here)
-1. S1 mesh arrays 20878096 (solids) + 20878097 (designs) → check `runs/*/…_mesh.json` (S0/S1 gates), then S2 pilot (solid L-bracket +
+1. S1 mesh arrays 20878267 (solids), 20878096 (cshell designs), 20878174 (dshell) → check `runs/*/…_mesh.json` (S0/S1 gates), then S2 pilot (solid L-bracket +
    MBB, 8 and 12 cores) → size S3.
 2. Designs (transfer 1) are in `designs/t1/` (copied from `bundle/` while TRANSFER_DONE existed; manifest re-checked
    34/34 OK; unpacked SHA-256 in `designs/t1/SHA256_unpacked.txt`). S0 array 20877468 (10 surfaces) → then S1 meshes
@@ -68,8 +68,8 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
-| S1 mesh solids (12 rows: STEP + tool STL, 2 scales), 24 GB / 2 h, %12 | 20878096 | 319b7e9+ | watch_array → S1 gate, S2 pilot |
-| S1 mesh designs (8 rows: cshell default ×3, uniform L-bracket; 2 scales), 64 GB / 6 h, %8 | 20878097 | same | → S1 gate, S3 |
+| S1 mesh cshell designs (8 rows), running as 20878096_0-7 (24 GB / 2 h; see Known problems) | 20878096 | 02c1d68 | watch_array → S1 gate; OOM/timeout → driver resubmits bigger |
+| S1 mesh solids (12 rows), 24 GB / 2 h | 20878267 | ddbf805 | watch_array → S1 gate, S2 pilot |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
 | ~~S0 bundle surfaces (10, incl. dfamon)~~ done, PASS | 20877534 | 3394a11 | bg watcher → S0 table |
 | ~~bundle re-upload check~~ | stopped 23:1x: transfer 2 arrived | – | – |
@@ -80,6 +80,10 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 Abaqus tokens held 0 (2026-12-14 22:xx). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
+- 2026-12-14 23:02–23:16: two driver calls in the same second wrote the same task list (names had 1 s resolution), so
+  "solids" array 20878096 ran the 8 cshell design rows (tasks 0–7, kept running) and read blank lines (task 8 failed,
+  9–11 cancelled); the duplicate designs array 20878097 (same rows, same output dirs) was cancelled before starting.
+  Fixed: mktemp list names. Solids resubmitted as 20878267.
 - 2026-12-14 23:03: the 20-row 96 GB / 8 h mesh array (20877535, mine) had an estimated start of 02:51 (no backfill);
   cancelled and split by need (above); the solids started at once. Bundle check 2 (23:02): TRANSFER_DONE missing = re-upload in progress.
 - Fixed (2026-12-14 22:4x): first S0 (20877468) and mesh arrays (20877380, 20877533) failed/cancelled before any work:
