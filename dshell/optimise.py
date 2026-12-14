@@ -152,14 +152,25 @@ class Run:
         return self.grid.phi.copy() if design.get("original") else self.grid.full_psi(design["psi_a"])
 
     # ------------------------------------------------------------------------------------------
-    def analyse(self, design, label, fe_k=None, buckle=False, warm=None, keep_modes=False):
+    def cell_fill(self):
+        """FE partial-volume rule: 'ramp' (smooth, lightweight mode; PLAN §13 C1) or 'subcell' (mean of the sub-cell
+        fractions, the constant_mass rule, unchanged for its regression guard). fe.cell_fill = None picks by mode."""
+        f = self.cfg["fe"].get("cell_fill")
+        if f is None:
+            f = "ramp" if self.cfg["objective"].get("type", "lightweight") == "lightweight" else "subcell"
+        return f
+
+    def analyse(self, design, label, fe_k=None, buckle=False, warm=None, keep_modes=False, keep_state=False):
         """FE + metrics of one design; fe_k: FE cell = fe_k * sdf_mm (default grid.fe_factor); buckle: also lambda1.
         keep_modes: also return the FE mesh and clamped-node coordinates (met["_mesh"], met["_fixed_xyz"]) for
         dshell/modes.py; the mode shapes are in met["_warm"].phi."""
         cfg = self.cfg
         t0 = time.time()
         psi = self.psi_full(design)
-        vf, origin, hfe = self.grid.fe_fractions(psi, fe_k)
+        if self.cell_fill() == "ramp":
+            vf, origin, hfe = self.grid.fe_fractions_ramp(psi, fe_k)
+        else:
+            vf, origin, hfe = self.grid.fe_fractions(psi, fe_k)
         volume = self.grid.volume_of(psi)
         del psi
         mesh = fe.VoxelMesh(vf, origin, hfe, vf_min=cfg["fe"]["vf_min"])
@@ -213,6 +224,8 @@ class Run:
             met.update(lam1=bk["lam1"], buckling=bk, buckling_time=time.time() - t1, fe_time=time.time() - t0)
         if keep_modes:
             met.update(_mesh=mesh, _fixed_xyz=mesh.X[fixed])
+        if keep_state:                                   # for dshell/sensitivity.py (per-region walls)
+            met["_state"] = dict(mesh=mesh, sol=sol, fixed_xyz=mesh.X[fixed], fe_k=self.grid.k if fe_k is None else int(fe_k))
         self._t("fe", t0)
         bk = met.get("buckling") or {}
         self.history.append(dict(stage=self.stage, label=label, k=design.get("k"), s=design.get("s"), fe_mm=hfe,
@@ -560,6 +573,11 @@ class Run:
             row["rank"] = self.order.index(r["id"]) + 1 if r["id"] in self.order else None
             row["best_candidate"] = "hollow" if r["id"] in best_hollow else "solid"
             row["final"] = ("hollow" if (accepted and r["id"] in best_hollow) else "solid")
+            if best and r["id"] in best_hollow:          # wall of the best candidate (per region, or the shared s)
+                w = best[1].get("walls")
+                row["wall_mm"] = float(w[r["id"]]) if w else float(best[1]["s"])
+            else:
+                row["wall_mm"] = None
             row["cx"], row["cy"], row["cz"] = r["centroid"]
             regions.append(row)
         util.write_csv(os.path.join(out, "regions.csv"), regions)
@@ -571,7 +589,7 @@ class Run:
             row, d, met = best
             best_info = {k: v for k, v in met.items() if k not in ("cell", "_warm")}
             best_info["per_region"] = met["per_region"]
-            best_info.update(s=d["s"], voids=d["voids"], filled_mm3=d["filled_mm3"], solid=d["solid"], hollow=d["hollow"],
+            best_info.update(s=d["s"], walls=d.get("walls"), voids=d["voids"], filled_mm3=d["filled_mm3"], solid=d["solid"], hollow=d["hollow"],
                              mesh=self.best_mesh_info, K_ratio=row.get("K_ratio"), P_ratio=row.get("P_ratio"), J=row.get("J"))
         info = dict(name=self.cfg["name"], provenance=self.prov, config=self.cfg,
                     geometry=dict(V0_brep_mm3=self.V0_brep, V0_field_mm3=self.V0_field,

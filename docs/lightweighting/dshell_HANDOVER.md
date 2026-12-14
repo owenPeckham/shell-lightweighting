@@ -100,3 +100,40 @@ hard-coded, now a key). Sensitivity: 0.8 / 3.2 and 0.001 / 0.004.
 - Coordinator: launch P5 with the command above (3 slots, 32 GB, 4 h) and the uniform comparator; decide issue 1.
 - P4: compare the table above with cshell's c0, lambda1_0 at 0.4 mm (same parts).
 - Optional: faster eigen-solves (issue 2); watertight export (issue 3).
+
+## Per-region walls (PLAN §13 C1-C4, branch `study/lwr-dshell-walls`)
+
+`search.walls = "per_region"` (default) | `"shared"`; lightweight mode uses smooth ramp cells (`fe.cell_fill`), constant_mass
+keeps the sub-cell mean. Exact gradients in `dshell/sensitivity.py`, SLSQP from an OC start in `lightweight.py`
+(`optimise_walls`); tests `tests/dshell/test_walls.py`. Run table `docs/lightweighting/runs_dshell_walls.csv` (rw_* x 18 +
+rw_sharedwall x 3) -> `runs_dshell/LWR/<name>/<Part>/`.
+
+Output keys (for the report):
+- `regions.csv`: column `wall_mm` (wall of the best candidate for its hollow regions; the shared s in shared mode; empty
+  for solid regions); existing `best_candidate`/`final` columns unchanged.
+- `run_info.json` `lightweight.selected`: `walls` ({"<region id>": mm} or null in shared mode), `wall_min`, `wall_median`,
+  `wall_max`, plus the old keys (`s` = median wall in per-region mode); `lightweight.walls` = {`mode`, `budget_per_k`,
+  `per_k`: [{k, n_hollow, s_start, s_oc{min,median,max}, scaled{alpha,V_ratio,G,feasible}, slsqp{status,message,nit},
+  evaluations, best{V_ratio,saving,c_ratio,lam_ratio,wall_min,wall_median,wall_max}}]};
+  `lightweight.reference.lambda_Y`, `.lambda_S`; `lightweight.selected_lambda_Y_S`; `decision.best_walls`; `best.walls`.
+- `summary.json`: `mass` = {solid_g, final_g, density_g_cm3, solid_source, final_source, solid_reference_check
+  {reference_g, relative_error, tolerance 0.01, status pass/FAIL}}; `lightweight result` adds `wall mode`,
+  `walls per region mm`, `walls min / median / max mm`, `hollow regions`, `per-k wall optimisation`;
+  `strength (reported only, not a constraint)` adds `solid lambda_Y = sigma_y/sigma_bar`, `solid lambda_S =
+  sigma_UTS/sigma_bar` (and `final ...`/`best candidate ...` equivalents); same in summary.txt.
+- `evaluations.csv` rows: `walls`, `wall_min`, `wall_median`, `wall_max`, `aggregate`, `t_grad`; stages `walls_start`,
+  `walls_oc`, `walls`, `check_opt`.
+- `history.csv` per-region rows add `n_hollow`, `s_min`, `s_median`, `s_max`, `walls` ("id:mm;..."), `lam_aggregate`,
+  `adjoint_iterations`, `t_grad_s`.
+- Report page `plots/11a_walls_per_region.png` (regions coloured by wall + bar chart).
+
+Verification (coarse L-bracket, SDF 0.8 / FE 1.6 mm, k = 0, 15 hollow regions, random walls 1.5-2.5 mm; central FD at
+steps 1e-2/1e-3/1e-4 mm, best step per region; job 9395694, `tests/dshell/test_walls.py`):
+- sum_r w_r = 1 - theta to 1.2e-7; equal walls reproduce the shared design's volume.
+- dV/ds_r: worst 1.1e-4; d ln c/ds_r: worst 1.1e-4; d ln lambda1/ds_r (exact, incl. the adjoint K_sigma(u) term),
+  top-3 regions by |gradient| (0.50, 0.051, 0.0055): 6.3e-5, 1.1e-6, 2.8e-6; p-norm aggregate (forced, 6 modes, ARPACK
+  reference eigen-solve): worst 7.2e-5. Components ~1e-4 of the largest are not resolvable by FD (noise floor).
+- FD at 1e-2 mm is limited by cells crossing vf_min / the K_sigma mask (cell count changes), i.e. kinks, not the gradient.
+- AMG-PCG cannot reach fe.tol = 1e-12 (stalls at 800 iterations); the adjoint uses fe.tol (1e-8 in production).
+- Tiny runs (coarse L-bracket, budgets 6/8): per_region accepted, 2.45 % (SLSQP converged in 4 iterations, 8 FE evals),
+  shared runs end to end. Full L-bracket constant_mass guard vs pre-change golden: IDENTICAL (job 9397175, a123e57); suite 23/23 passed incl. the B3 guard (job 9397174). Matrix: array 9397173 @ a123e57.

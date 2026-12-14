@@ -88,6 +88,29 @@ Accepted only if both grids pass with m = 0 and the saving is positive; otherwis
 `search.mode = "uniform"` is the uniform-shell comparator: every non-mount region hollow (k = 0), lightest feasible s,
 same requirements and acceptance, budget 8.
 
+**Per-region walls (`search.walls = "per_region"`, the default since PLAN §13 C1; `"shared"` = the single wall above).**
+After the screen, the `n_refine` = 2 best k (by predicted V\*, then by least violation) get one wall s_r in
+[t_floor 1.2 mm, `design.max_offset_mm`] per hollow region: d(x) = sum_r s_r w_r(x), w_r = the region's indicator
+(outside the mount zone) blurred like theta, so equal walls reproduce the shared design. Partial cells are smooth in
+lightweight mode (`fe.cell_fill = "ramp"`: vf_e = clip(1/2 - psibar_e/H, 0, 1), psibar_e the FE cell's mean level set;
+constant_mass keeps the sub-cell mean). Exact gradients (`dshell/sensitivity.py`): dV/ds_r geometric;
+dc/ds_r = -sum_e dvf_e/ds_r u_e^T K_e^0 u_e; d ln lambda1/ds_r from the K-normalised mode including the
+stress-redistribution term (one adjoint solve K a = d(phi^T K_sigma(u) phi)/du with the static AMG preconditioner); if
+lambda2/lambda1 < `search.aggregate_ratio` = 1.01 the p-norm (p = 8) aggregate of the block's positive modes is used
+with gamma = mu1/mu~ held, as in cshell. Start: every wall at the screen's s\*(k), an optimality-criteria resize
+(s_r x (B_r/B)^0.5, B_r = -dc/ds_r / dV/ds_r: strain energy per unit mass) and up to `wall_scale_steps` = 2 Newton
+steps of one scale on the binding requirement; then SLSQP (min V/V0 s.t. g_c, g_l <= -1e-4, scaled walls), at most
+`search.max_wall_iterations` = 25 FE evaluations per k. The best feasible design goes through the same check (on a
+failure all walls are raised by one factor) and stay-solid rule. Outputs: `regions.csv` `wall_mm`, `history.csv`
+(s_min/s_median/s_max, walls `id:mm;...`, aggregate flag, adjoint iterations), `run_info.json`/`summary.json`
+(`lightweight.selected.walls`, per-k log in `lightweight.walls`), report page `11a_walls_per_region`. Verification
+(`tests/dshell/test_walls.py`): central FD of dV, d ln c, d ln lambda1 and of the aggregate on the coarse L-bracket.
+
+**Mass and strength labels.** `summary.json` `mass`: `solid_g` (B-rep volume x density), `final_g`, `density_g_cm3`,
+and `solid_reference_check` against Cantilever 63.5 / L-bracket 43.7 / MBB 88.8 g (1 %; keyed by config name, or a
+STEP file `Solid <name>.step`). The reported strength factors are lambda_Y = sigma_y/sigma_bar (`yield_factor`) and
+lambda_S = sigma_UTS/sigma_bar (`strength_factor`).
+
 Global buckling (`dshell/buckling.py`): (K + lambda K_sigma) phi = 0 with K_sigma from the homogenised cell-centre stress
 (2x2x2 Gauss, trilinear), excluded within `buckling.exclude_bc_mm` = 2 mm of clamped nodes and in cells with fill < 0.1;
 largest mu = 1/lambda of (-K_sigma) phi = mu K phi by LOBPCG (block 6, AMG preconditioner of the static solve, warm start
@@ -130,6 +153,7 @@ The committed example results are in `examples/dshell/runs/<part>/` (from before
 python -m pytest tests/dshell -q             # all (~10 min; on a cluster: sbatch dshell/cluster/cpu_test.sh)
 python tests/dshell/compare_runs.py A B --rtol 1e-6   # constant_mass guard (old code is not bit-reproducible run to run:
                                              # pyamg's aggregation setup varies at ~1e-13)
+python -m pytest tests/dshell/test_walls.py -s   # per-region walls: FD of the exact gradients, tiny runs (~10 min)
 python -m pytest tests/dshell/test_modes.py  # mode tag classifier, cavity distance (seconds)
 python tests/dshell/test_basic.py            # element, patch test, beam vs Timoshenko, selectors (~1 min)
 python tests/dshell/validate_tubes.py 0.8    # Study 2 tubes vs the paper's Abaqus results (~4 min)
