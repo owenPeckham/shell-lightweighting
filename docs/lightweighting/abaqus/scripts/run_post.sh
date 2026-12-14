@@ -1,0 +1,19 @@
+#!/bin/bash
+# S4 post job (python only, no licence): vendored chapter4 a5_post.py (c, lambda_1..10 with L5, mass, sigma*), then
+# lw_post.py (E_v/V_v/BC mode tags, ratios).  sbatch --array=0-N%K run_post.sh <list>
+#SBATCH --account=eeme036104
+#SBATCH --partition=short
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --time=02:00:00
+#SBATCH --output=/user/home/ub19899/shell-lightweighting/logs/%x_%A_%a.out
+set -u
+LIST=$1; S=$(dirname $(readlink -f $0)); B=/user/work/ub19899/shell-lightweighting/abaqus
+read TAG PART SRC SCALE SUMMARY <<< "$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST)"
+D=$B/runs/$TAG; PY=/user/work/ub19899/Chapter_4/requirements/a5/env/bin/python; export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+echo "post $TAG on $(hostname) $(date)"; rm -f $D/POST_OK
+$PY -u $S/vendor_ch4/a5/a5_post.py $D $TAG --part $PART --tag $TAG --source "$SRC" > $D/post.log 2>&1; RC=$?
+tail -2 $D/post.log | cut -c1-600
+if [ -e $S/lw_post.py ]; then $B/venv/bin/python -u $S/lw_post.py $D $TAG --part $PART >> $D/post.log 2>&1; RC2=$?; else RC2=0; fi
+tail -1 $D/post.log | cut -c1-400; echo "rc $RC $RC2 $(date)"; [ $RC = 0 ] && [ $RC2 = 0 ] && touch $D/POST_OK

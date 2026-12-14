@@ -1,0 +1,25 @@
+#!/bin/bash
+# S2/S3 Abaqus job (copy of chapter4 a5/run_abq.sh with this study's paths): solve, then extract res/field npz in the
+# same allocation (the solver has released its tokens before abaqus python runs, so the job never holds more than
+# its core-count tokens).  sbatch --array=0-N%K --cpus-per-task=C run_abq.sh <list>   (list: tag per line)
+#SBATCH --account=eeme036104
+#SBATCH --partition=short
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=40G
+#SBATCH --time=02:00:00
+#SBATCH --output=/user/home/ub19899/shell-lightweighting/logs/%x_%A_%a.out
+set -u
+LIST=$1; S=$(dirname $(readlink -f $0)); V=$S/vendor_ch4/a5; B=/user/work/ub19899/shell-lightweighting/abaqus
+JOB=$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST | awk '{print $1}'); DIR=$B/runs/$JOB; cd $DIR
+module purge >/dev/null 2>&1; module load apps/abaqus/2023-1
+export TMPDIR=/user/work/ub19899/tmp/$SLURM_JOB_ID; mkdir -p $TMPDIR; trap 'rm -rf $TMPDIR' EXIT
+echo "job $JOB on $(hostname) cpus $SLURM_CPUS_PER_TASK mem $SLURM_MEM_PER_NODE start $(date)"
+rm -f $JOB.lck ABQ_OK; T0=$(date +%s)
+abaqus job=$JOB input=$JOB.inp cpus=$SLURM_CPUS_PER_TASK mp_mode=threads scratch=$TMPDIR \
+  memory="$((SLURM_MEM_PER_NODE*85/100))mb" interactive ask_delete=OFF > $JOB.solve.log 2>&1
+echo "solver exit $? wall $(( $(date +%s)-T0 )) s $(date)"; tail -3 $JOB.sta 2>/dev/null; grep -c "\*\*\*ERROR" $JOB.dat 2>/dev/null
+grep "WALLCLOCK\|MEMORY PEAK\|THE ANALYSIS HAS\|MINIMUM MEMORY" $JOB.msg $JOB.dat $JOB.sta 2>/dev/null | tail -4
+abaqus python $V/vendor/extract_v2.py $JOB > $JOB.extract.log 2>&1; tail -2 $JOB.extract.log | cut -c1-300
+abaqus python $V/vendor/export_field.py $JOB.odb ${JOB}_field.npz Static > $JOB.field.log 2>&1; tail -2 $JOB.field.log | cut -c1-300
+ls -la ${JOB}_res.npz ${JOB}_field.npz && touch ABQ_OK && echo "ABQ_OK $(date) wall $(( $(date +%s)-T0 )) s"
