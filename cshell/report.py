@@ -614,8 +614,8 @@ def p_summary(R):
                              f"{v.get('feasible')}   (accept: c/c* <= 1, lam1/lam* >= 1)")
                 lines.append(f"{'':15s} c* {_fmt(v.get('c_star'))} N.mm ({v.get('c_star_mode')}), lam* "
                              f"{_fmt(v.get('lam_star'))} ({v.get('lam_star_mode')}), lam1 {_fmt(v.get('lam1'))}; "
-                             f"reported only: yield factor {_fmt(v.get('yield_factor'))} (solid "
-                             f"{_fmt(v.get('yield_factor0'))}), strength factor {_fmt(v.get('strength_factor'))} "
+                             f"reported only: lam_Y = sig_y/sigbar {_fmt(v.get('yield_factor'))} (solid "
+                             f"{_fmt(v.get('yield_factor0'))}), lam_S = sig_UTS/sigbar {_fmt(v.get('strength_factor'))} "
                              f"(solid {_fmt(v.get('strength_factor0'))}), K/K0 {_fmt(v.get('K_K0'))}")
             elif v.get("objective") == "weighted":         # §8: the run's own objective, ln K/K0 kept separate
                 lines.append(f"{lab:15s} J {_fmt(v.get('J'))} (weighted)  ln K/K0 {_fmt(v.get('J_K'))}  K/K0 "
@@ -930,7 +930,7 @@ def p_resolution(R):
     wtd = any(v.get("objective") == "weighted" for _, v in rows)
     lwt = any(v.get("objective") == "lightweight" for _, v in rows)
     panels = ([("J", "mass saving 1 - V/V0", 0.0), ("c_ratio", "c / c*", 1.0), ("lam1_ratio", "lam1 / lam*", 1.0),
-               ("yield_factor", "yield factor (reported)", None)] if lwt else
+               ("yield_factor", "lam_Y = sig_y/sigbar (reported)", None)] if lwt else
               [("J", "J (weighted)", LN102), ("K_K0", "K / K0", 0.85), ("P_P0", "P / P0", 0.85),
                ("lamB_ratio", "lamB / lamB0", None)] if wtd else
               [("J", "J", LN102), ("K_K0", "K / K0", None), ("lamB_ratio", "lamB / lamB0", 1.0),

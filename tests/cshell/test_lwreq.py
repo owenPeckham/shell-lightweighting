@@ -116,3 +116,13 @@ def test_capacity_mode_P_constraints():
     c["requirements"]["capacity"] = "P"
     st = PhaseModel.settings(SimpleNamespace(ctx=SimpleNamespace(cfg=c), phase=0), 0.0)
     assert st.constraints == ("floor_K", "floor_P") and st.w_P > 0 and st.buckling
+
+
+def test_solid_mass_check():
+    c = copy.deepcopy(config.DEFAULTS)
+    c["name"] = "MBB"
+    r = config.solid_mass_check(c, 88.64)
+    assert r["ok"] and r["reference_g"] == 88.8 and abs(r["rel_error"] + 0.0018) < 1e-4
+    assert not config.solid_mass_check(c, 85.0)["ok"]                 # −4.3 % > 1 %
+    c["name"] = "B3_column"
+    assert config.solid_mass_check(c, 10.0) is None                    # no reference: not checked

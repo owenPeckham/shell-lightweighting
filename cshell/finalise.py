@@ -240,11 +240,16 @@ def summary_text(S: dict) -> str:
                  f"requirements: c* {g(o.get('c_star'), '{:.4f}')} N·mm ({o.get('c_star_mode')}), λ* "
                  f"{g(o.get('lam_star'), '{:.4g}')} ({o.get('lam_star_mode')}) [optimisation grid]",
                  *(f"{lab:<14}c/c* {g(r.get('c_ratio'), '{:.4f}')}  λ1/λ* {g(r.get('lam1_ratio'), '{:.4f}')}  "
-                   f"λ1 {g(r.get('lam1'), '{:.4g}')} (solid {g(r.get('lam1_0'), '{:.4g}')})  yield factor "
-                   f"{g(r.get('yield_factor'), '{:.3f}')} (solid {g(r.get('yield_factor0'), '{:.3f}')})  strength "
-                   f"factor {g(r.get('strength_factor'), '{:.3f}')} (solid {g(r.get('strength_factor0'), '{:.3f}')})"
+                   f"λ1 {g(r.get('lam1'), '{:.4g}')} (solid {g(r.get('lam1_0'), '{:.4g}')})  λ_Y = σ_y/σ̄ "
+                   f"{g(r.get('yield_factor'), '{:.3f}')} (solid {g(r.get('yield_factor0'), '{:.3f}')})  λ_S = "
+                   f"σ_UTS/σ̄ {g(r.get('strength_factor'), '{:.3f}')} (solid {g(r.get('strength_factor0'), '{:.3f}')})"
                    for lab, r in (("optimisation", o), ("shifted", s)))]
            if o.get("objective") == "lightweight" else []),
+         *([f"solid mass check: {g((m.get('solid_reference_check') or {}).get('solid_g'), '{:.3f}')} g vs reference "
+            f"{(m.get('solid_reference_check') or {}).get('reference_g')} g, rel "
+            f"{g((m.get('solid_reference_check') or {}).get('rel_error'), '{:+.2%}')} "
+            f"({'OK' if (m.get('solid_reference_check') or {}).get('ok') else 'FAIL'}, tol 1 %)"]
+           if m.get("solid_reference_check") else []),
          *([f"solid {g(m.get('solid_g'), '{:.3f}')} g -> final {g(m.get('final_g'), '{:.3f}')} g: mass saving "
             f"{g(m.get('saving'), '{:.1%}')} (export target V_opt/V0 {g(m.get('target_fraction'), '{:.4f}')})"]
            if m.get("solid_g") is not None else []),
@@ -568,7 +573,9 @@ def finalise(run_dir: str, ctx=None, *, out_dir: str | None = None, rescore: boo
                       delta_mm=mc.get("delta"), V_target_mm3=V0, V_final_mm3=Vf, density_g_mm3=rho,
                       **(dict(solid_g=ex["V_solid_mm3"] * rho, target_fraction=ex.get("target_fraction"),
                               saving=1.0 - Vf / ex["V_solid_mm3"] if Vf else None)
-                         if lw and ex.get("V_solid_mm3") else {})),
+                         if lw and ex.get("V_solid_mm3") else {}),
+                      solid_reference_check=ccfg.solid_mass_check(
+                          cfg, ex["V_solid_mm3"] * rho if ex.get("V_solid_mm3") else None)),
             opt=opt, shift=shift,
             export=dict(h_mm=h, faces=mesh.get("faces"), watertight=mesh.get("watertight_manifold"),
                         bodies=mesh.get("bodies"), shells=mesh.get("shells"), void_shells=mesh.get("void_shells"),
