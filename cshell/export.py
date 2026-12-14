@@ -1255,7 +1255,9 @@ class Exporter:
         elif abs(rel0) > cfg.mass_tol:
             lim = self.delta_shell
             fl, fh = V_of(-lim) / self.V0 - 1.0, V_of(lim) / self.V0 - 1.0
-            if fl * fh > 0:
+            if fl == fh:        # no outward lever (d^hi = 0 everywhere: design.uniform_wall or allow_outward false):
+                out["no_lever"] = True       # δ cannot move V; keep δ = 0, the verdict's |V/V0 − 1| ≤ vol_tol decides
+            elif fl * fh > 0:
                 out["bracket_failed"] = dict(limit=lim, f_lo=fl, f_hi=fh)
                 ok = False
             else:
@@ -1971,7 +1973,9 @@ class GpuExporter(Exporter):
         if cfg.mass_correct and not dz.trivial_solid and abs(rel0) > cfg.mass_tol:
             lim = self.delta_shell
             fl, fh = V_of(-lim) / self.V0 - 1.0, V_of(lim) / self.V0 - 1.0
-            if fl * fh > 0:
+            if fl == fh:        # no outward lever (d^hi = 0 everywhere: design.uniform_wall or allow_outward false):
+                out["no_lever"] = True       # δ cannot move V; keep δ = 0, the verdict's |V/V0 − 1| ≤ vol_tol decides
+            elif fl * fh > 0:
                 out["bracket_failed"] = dict(limit=lim, f_lo=fl, f_hi=fh)
                 ok = False
             else:

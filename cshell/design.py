@@ -239,6 +239,74 @@ def solid_start_xi_a(ds: "DesignSpace", passes: int = 30) -> np.ndarray:
     return x
 
 
+class IdentityFilter:
+    """F = I (apply/adjoint/invert are copies): design.uniform_wall bypasses the ξ filter so a is not smeared."""
+    r_f = 0.0
+
+    def apply(self, x):
+        return np.array(x, dtype=np.float64, copy=True)
+
+    adjoint = invert = apply
+
+
+class UniformWall:
+    """design.uniform_wall (docs/lightweighting/PLAN.md §11 A2): one wall thickness t (mm) on every vertex of U =
+    non-passive ∩ H, d = 0. The design stays the per-vertex ξ of the default chain (so checkpoints, export and
+    finalise rebuild it with `design_vertex_fields` unchanged), with F = I and ξᵃ_i(t) the inverse of the inset map
+    at d = 0: a_i(ξ̃) = t (pre-skirt, pre-taper). a(ξ̃) rises monotonically from a_lo = softplus(t_min) at ξ̃ = 0 to
+    a_cl at ξ̃ = ξ_c (open branch, then the closure band), so for a_lo ≤ t < a_cl,i a unique ξ̃ gives a = t exactly,
+    and for t ≥ a_cl,i the vertex is closed (ξᵃ = 1). Away from the taper zone (τ_a = 1) and the closure skirt the
+    wall is therefore exactly t wherever the vertex is open (where t ≥ r_MA it has no void and is solid). Vertices
+    outside U carry ξᵃ = 1 (closed, as passive and τ_a = 0 force anyway).
+    Reduced gradient: ∂R/∂t = Σ_{i∈U} (∂R/∂ξᵃ_i) dξᵃ_i/dt with dξᵃ_i/dt = 1/(∂a_i/∂ξ̃)|_{ξ̃=ξᵃ_i} (0 where clamped or
+    closed); with τ_a = 1 this is Σ ∂R/∂a_i. MMA works on s = (t − t_lo)/(t_hi − t_lo) ∈ [0, 1], t_lo = a_lo
+    (the t_min bound), t_hi = max a_cl over non-passive vertices (everything closed); both independent of H."""
+
+    def __init__(self, ds: DesignSpace):
+        self.ds = ds
+        self.nv = len(ds.r_ma)
+        pool = ~np.asarray(ds.passive, bool)
+        self.a_lo = softplus(np, np.full(self.nv, ds.t_min), ds.soft_w)[0]          # d = 0
+        self.a_cl = np.asarray(ds.a_hi if ds.a_cl is None else ds.a_cl, float)
+        self.t_lo = float(self.a_lo[0])
+        self.t_hi = float(self.a_cl[pool].max()) if pool.any() else self.t_lo + 1.0
+        self.xc = 1.0 if ds.closure_xi is None else float(ds.closure_xi)
+
+    def t_of(self, s) -> float:
+        return self.t_lo + (self.t_hi - self.t_lo) * float(np.ravel(s)[0])
+
+    def s_of(self, t: float) -> float:
+        return float(np.clip((t - self.t_lo) / (self.t_hi - self.t_lo), 0.0, 1.0))
+
+    def _a(self, xt):
+        xh, dxh = closure_projection(np, xt, self.ds.closure_xi)
+        a, _, dadxt = inset_map(np, self.ds, xt, xh, dxh, self.a_lo)
+        return a, dadxt
+
+    def xi_a(self, t: float, U) -> tuple:
+        """(ξᵃ (nv,), dξᵃ/dt (nv,)) for wall t on the vertex set U (bool)."""
+        U = np.asarray(U, bool)
+        lo, hi = np.zeros(self.nv), np.full(self.nv, self.xc)
+        for _ in range(64):                                   # bisection: a(ξ̃) is monotone on [0, ξ_c]
+            mid = 0.5 * (lo + hi)
+            below = self._a(mid)[0] < t
+            lo, hi = np.where(below, mid, lo), np.where(below, hi, mid)
+        x = 0.5 * (lo + hi)
+        _, dadxt = self._a(x)
+        closed = t >= self.a_cl
+        clamped = t <= self.a_lo
+        dx = np.where(closed | clamped | (dadxt <= 1e-14), 0.0, 1.0 / np.maximum(dadxt, 1e-14))
+        x = np.where(closed, 1.0, np.where(clamped, 0.0, x))
+        return np.where(U, x, 1.0), np.where(U, dx, 0.0)
+
+    def start_t(self) -> float:
+        """Solid start: t = max r_MA over non-passive vertices (no void anywhere; the thickest section has a
+        zero-thickness void on its medial axis, so ∂V/∂t ≠ 0, as the default solid start a = r_MA)."""
+        pool = ~np.asarray(self.ds.passive, bool)
+        t = float(np.asarray(self.ds.r_ma)[pool].max()) if pool.any() else self.t_hi
+        return float(np.clip(t, self.t_lo, self.t_hi))
+
+
 def _xp(a):
     try:
         import cupy as cp

@@ -32,8 +32,8 @@ from scipy import ndimage
 from . import config as ccfg
 from . import fea
 from .band import Band, P_from_compact
-from .design import (DesignMap, DesignSpace, DeviceDesignMap, DeviceDisc, Discretisation, design_vertex_fields,
-                     passive_thin, solid_start_xi_a, taper_weight)
+from .design import (DesignMap, DesignSpace, DeviceDesignMap, DeviceDisc, Discretisation, IdentityFilter,
+                     UniformWall, design_vertex_fields, passive_thin, solid_start_xi_a, taper_weight)
 from .fe_sparse import ActiveGrid, SparseFE
 from .mma import MMA, ProjectedLBFGSB, restore_mass
 from .objective import (ElementStressSampler, Settings, evaluate_compliance, shear_flexure_ratio, wall_energies)
@@ -46,7 +46,8 @@ HIST_COLS = ["start", "it", "phase", "growth_step", "R_k", "J", "K_K0", "P_P0", 
              "closed_frac", "hollow_allowed_frac", "governing", "lam_ratio", "G_s", "max_dxi", "max_dxi_raw", "move",
              "n_restore", "eig_iters", "eig_converged", "active_dof", "fe_engine", "t_geometry", "t_fe", "t_R", "t_mma",
              "t_pull", "t_mmasub", "t_restore", "t_upload", "t_iter", "gpu_mem_GiB", "gpu_peak_GiB", "host_peak_GiB",
-             "c_norm", "sliver_w", "stress_p", "beta", "V_V0", "g_max", "c_ratio", "lam1_ratio", "lam_gamma"]
+             "c_norm", "sliver_w", "stress_p", "beta", "V_V0", "g_max", "c_ratio", "lam1_ratio", "lam_gamma",
+             "wall_t"]                                   # wall_t: design.uniform_wall thickness (mm), NaN otherwise
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -166,6 +167,7 @@ class PhaseModel:
         m = cfg["manufacturing"]
         ds, info = design_space(ctx, phase, D_comp, hollow)
         self.d_hi_by_comp, self.passive_parts, self.r_f = info["d_hi_by_comp"], info["passive_parts"], info["r_f"]
+        self.taper_w = info["taper_w"]
         self._dist_passive = info["dist_passive"]
         self.hollow = info["hollow"]
         self.ds, self.disc = ds, disc
@@ -232,7 +234,7 @@ class PhaseModel:
         """H (bool per vertex, None = everywhere): ξ̃ᵃ ← 1 − τ_a(1 − ξ̃ᵃ), τ_a = 0 outside H and on passive vertices,
         rising to 1 over r_f inside H (hard 0/1 with design.taper = false)."""
         self.hollow = None if hollow is None else np.asarray(hollow, bool).copy()
-        self.ds.taper_a = taper_a(self.ctx, self.ds.passive, self.hollow, self.r_f, self._dist_passive)
+        self.ds.taper_a = taper_a(self.ctx, self.ds.passive, self.hollow, self.taper_w, self._dist_passive)
 
     def active_mask(self) -> np.ndarray:
         """MMA variables: ξᵈ on non-passive vertices, ξᵃ on non-passive vertices in H."""
@@ -513,17 +515,20 @@ def design_space(ctx: Context, phase: int, D_comp: float, hollow=None, h_g: floa
     a_hi = ctx.r_ma + d["closure_gamma"] * h_g
     d_hi = np.minimum.reduce([ctx.r_out - d["gap_mm"], ctx.keepout - d["keep_out_clearance_mm"],
                               np.full(nv, D_comp)]).clip(0.0)
-    if not d["allow_outward"]:
+    uniform = bool(d.get("uniform_wall", False))
+    if not d["allow_outward"] or uniform:            # §11 A2: the uniform wall has no outward growth (d = 0)
         d_hi[:] = 0.0
     v_min = ccfg.void_min_eff(cfg)                 # §8 item 5: ≥ hole_d + clearance when escape holes are on
     thin = passive_thin(a_hi, m["t_min_mm"], v_min)
     passive = ctx.mount | thin
     r_f = ccfg.phase_value(cfg["filter"]["radius_mm"], phase)
-    taper = bool(d.get("taper", False))
+    tw = taper_width(cfg, r_f)                     # §11 A2: design.taper_mm (null = r_f), 0 = hard step
+    taper = tw > 0
     dist_p = surface_distance(ctx.surf.V, ctx.surf.T, passive) if taper else None
     H = None if hollow is None else np.asarray(hollow, bool).copy()
     ds = DesignSpace(r_ma=ctx.r_ma, a_hi=a_hi, d_hi=d_hi, area=ctx.surf.A, passive=passive,
-                     filt=ctx.surf.filter(r_f, int(cfg["filter"].get("passes", 1))), t_min=m["t_min_mm"],
+                     filt=IdentityFilter() if uniform else ctx.surf.filter(r_f, int(cfg["filter"].get("passes", 1))),
+                     t_min=m["t_min_mm"],
                      v_min=v_min, b_v=m["wall_bias_mm"], b_o=m["outer_bias_mm"],
                      soft_w=d["inset_soft_mm"], closure_xi=closure_xi(cfg),
                      closure_band=float(d.get("closure_band", 0.1)))
@@ -541,10 +546,20 @@ def design_space(ctx: Context, phase: int, D_comp: float, hollow=None, h_g: floa
         # sr-v4: closure spreads over the surface (design.closure_skirt), so the void ends in a mesh-resolved taper
         # instead of a saw-tooth wall along the triangle borders of the closure band (export fins)
         ds.closure_skirt = ctx.surf.filter(r_c)
-    ds.taper_d = taper_weight(dist_p, r_f) if taper else None
-    ds.taper_a = taper_a(ctx, passive, H, r_f, dist_p)
+    ds.taper_d = taper_weight(dist_p, tw) if taper else None
+    ds.taper_a = taper_a(ctx, passive, H, tw, dist_p)
     return ds, dict(d_hi_by_comp=d_hi >= D_comp - 1e-9, passive_parts=dict(mount=int(ctx.mount.sum()),
-                    thin=int(thin.sum())), r_f=r_f, dist_passive=dist_p, hollow=H)
+                    thin=int(thin.sum())), r_f=r_f, taper_w=tw, dist_passive=dist_p, hollow=H)
+
+
+def taper_width(cfg: dict, r_f: float) -> float:
+    """Solid-to-hollow taper length (mm; 0 = hard step): design.taper_mm if set (§11 A2: 0 = hard, L > 0 = L mm,
+    independent of r_f), else r_f with design.taper true (the default) and 0 with design.taper false."""
+    d = cfg["design"]
+    L = d.get("taper_mm")
+    if L is not None:
+        return max(float(L), 0.0)
+    return float(r_f) if bool(d.get("taper", False)) else 0.0
 
 
 def closure_xi(cfg: dict) -> float | None:
@@ -554,16 +569,16 @@ def closure_xi(cfg: dict) -> float | None:
     return None if v is None else float(v)
 
 
-def taper_a(ctx: Context, passive, hollow, r_f: float, dist_passive=None):
-    """τ_a: 0 on passive vertices and outside H, S(dist/r_f) inside (design.taper), else hard 0/1; None when H is None
-    and there is no taper (the Stage 2 hard passive override)."""
-    taper = bool(ctx.cfg["design"].get("taper", False))
+def taper_a(ctx: Context, passive, hollow, width: float, dist_passive=None):
+    """τ_a: 0 on passive vertices and outside H, S(dist/width) inside (width = `taper_width` > 0), else hard 0/1; None
+    when H is None and there is no taper (the Stage 2 hard passive override)."""
+    taper = width > 0
     if hollow is None:
-        return taper_weight(dist_passive, r_f) if taper else None
+        return taper_weight(dist_passive, width) if taper else None
     closed = np.asarray(passive, bool) | ~np.asarray(hollow, bool)
     if not taper:
         return (~closed).astype(float)
-    return taper_weight(surface_distance(ctx.surf.V, ctx.surf.T, closed), r_f)
+    return taper_weight(surface_distance(ctx.surf.V, ctx.surf.T, closed), width)
 
 
 def exclusion_radii(r_ma, face_id, faces, exclude_bc_mm: float, factor: float = 2.0) -> dict:
@@ -762,14 +777,14 @@ class RunState:
 
 
 GROWTH_ARRAYS = ("best_xi", "best_H")
-GROWTH_SCALARS = ("step", "R_k", "done", "in_step", "J_prev_it", "low", "best_J", "best_k", "best_viol")
+GROWTH_SCALARS = ("step", "R_k", "done", "in_step", "J_prev_it", "low", "best_J", "best_k", "best_viol", "best_t")
 
 
 def new_growth() -> dict:
     """Growth state: next boundary `step`, R_k, J at each boundary J_b, MMA iterations of each step n_it, iterations in
     the current step, J of the previous iteration, consecutive low-gain steps, best boundary (J, ξ, H, k), done."""
     return dict(step=0, R_k=np.nan, J_b=[], n_it=[], done=False, in_step=0, J_prev_it=None, low=0, best_J=None,
-                best_xi=None, best_H=None, best_k=-1, best_viol=None)
+                best_xi=None, best_H=None, best_k=-1, best_viol=None, best_t=None)
 
 
 def boundary_better(J: float, viol: float, best_J, best_viol, lightweight: bool, tol: float) -> bool:
@@ -840,6 +855,7 @@ class Run:
         none = np.zeros(0)
         np.savez(self._ckpt_path(rs), xi=rs.xi, phase=rs.phase, it=rs.it, c_norm=rs.c_norm,
                  lam_gamma=np.nan if getattr(self, "lam_gamma", None) is None else self.lam_gamma,
+                 wall_t=np.nan if getattr(self, "wall_t", None) is None else self.wall_t,
                  s_J=np.nan if rs.s_J is None else rs.s_J, D_comp=rs.D_comp, hours_used=rs.hours_used,
                  rng=np.random.default_rng(self.cfg["optimiser"]["seed"]).bit_generator.state["state"]["state"],
                  hollow=none if rs.hollow is None else rs.hollow, has_growth=bool(rs.growth),
@@ -860,6 +876,8 @@ class Run:
         z = np.load(files[-1])
         lg = float(z["lam_gamma"]) if "lam_gamma" in z.files else np.nan
         self.lam_gamma = None if np.isnan(lg) else lg
+        wt = float(z["wall_t"]) if "wall_t" in z.files else np.nan
+        self.wall_t = None if np.isnan(wt) else wt
         opt = {k[4:]: z[k] for k in z.files if k.startswith("opt_")}
         sJ = float(z["s_J"])
         hollow = growth = None
@@ -869,7 +887,7 @@ class Run:
             growth = new_growth()
             for k in GROWTH_SCALARS:                     # best_viol: absent in checkpoints before PLAN_lightweight
                 v = float(z[f"g_{k}"]) if f"g_{k}" in z.files else np.nan
-                growth[k] = None if np.isnan(v) and k in ("J_prev_it", "best_J", "best_viol") else v
+                growth[k] = None if np.isnan(v) and k in ("J_prev_it", "best_J", "best_viol", "best_t") else v
             for k in ("step", "in_step", "low", "best_k"):
                 growth[k] = int(growth[k])
             growth["done"] = bool(growth["done"])
@@ -934,8 +952,13 @@ class Run:
         lw = ccfg.is_lightweight(cfg)                    # PLAN_lightweight: min V/V0, no mass restoration
         feas_tol = ccfg.feasibility_log_tol(cfg)
         nv = ctx.surf.n_vertices
+        uw = bool(cfg["design"].get("uniform_wall", False))   # §11 A2: one wall thickness t (UniformWall)
+        if uw and (self.start != "solid" or not lw):
+            raise ValueError("design.uniform_wall needs the solid start and objective.type = 'lightweight'")
         rs = self.load_latest() if resume else None
         fresh = rs is None
+        if fresh:
+            self.wall_t = None
         if fresh:
             rs = RunState(self.start, 0, 0, self.initial_xi(nv), 1.0, None, None,
                           cfg["design"]["outward_extent_initial_mm"], 0.0)
@@ -969,9 +992,13 @@ class Run:
                     model.release()
                 model = dm = disc = None
                 model = PhaseModel(ctx, ph, rs.D_comp, self.log, hollow=rs.hollow)
+                uwm = UniformWall(model.ds) if uw else None
                 if not solid_init:                               # §1: ξᵈ = 0, a = r_MA (geometrically solid)
                     rs.xi[:nv] = 0.0
-                    rs.xi[nv:] = solid_start_xi_a(model.ds)
+                    if uw:                                       # t = max r_MA: solid (UniformWall.start_t)
+                        self.wall_t = uwm.start_t()
+                    else:
+                        rs.xi[nv:] = solid_start_xi_a(model.ds)
                     solid_init = True
                 if pending_d is not None:                        # §3.5 step 2: keep d unchanged on the new d^hi
                     tgt = np.clip(pending_d / np.maximum(model.ds.d_hi, 1e-12), 0.0, 1.0)
@@ -1010,6 +1037,20 @@ class Run:
                 xi[:nv][model.ds.passive] = 0.0
                 xi[nv:][model.ds.passive] = 1.0
                 act = model.active_mask()
+                dxdt = None
+                if uw:                                           # ξ = (0, ξᵃ(t)) on U = non-passive ∩ H
+                    self.wall_t = float(np.clip(self.wall_t, uwm.t_lo, uwm.t_hi))
+                    xi[:nv] = 0.0
+                    xi[nv:], dxdt = uwm.xi_a(self.wall_t, act[nv:])
+                    self.log(f"[cshell] uniform wall: t {self.wall_t:.4f} mm in [{uwm.t_lo:.4f}, {uwm.t_hi:.4f}]")
+
+                def n_var():                                     # MMA variables: ξ[act], or s(t) (uniform wall)
+                    return 1 if uw else int(act.sum())
+
+                def red(g):                                      # full ∂R/∂ξ (2 nv) → ∂R/∂(MMA variables)
+                    if uw:                                       # ∂R/∂s = Σ_U ∂R/∂ξᵃ_i dξᵃ_i/dt (t_hi − t_lo)
+                        return np.array([float(np.asarray(g)[nv:] @ dxdt) * (uwm.t_hi - uwm.t_lo)])
+                    return g[act]
                 nres = 0
                 if not lw:
                     xi, eta, nres = restore_mass(xi, vol, vol_grad, model.V0, act, tol=opt["mass_tol"])
@@ -1018,11 +1059,11 @@ class Run:
 
                 def new_optimiser(n):                    # constant mass: V/V0 − 1 within ±τ as two MMA rows
                     return Cls(n, (0 if lw else 2) + len(cons), move=opt["move"], con_scale=1.0)
-                optimiser = new_optimiser(int(act.sum()))
+                optimiser = new_optimiser(n_var())
                 if rs.opt_state is not None and ph == rs.phase and rs.it > 0:
                     sizes = {np.size(v) for k, v in rs.opt_state.items()
                              if k.split("_", 1)[-1] in ("xold1", "xold2", "low", "upp")}
-                    if sizes <= {int(act.sum())}:
+                    if sizes <= {n_var()}:
                         optimiser.load_state_dict(rs.opt_state)
                     else:                                        # active set changed since the checkpoint
                         self.log("[cshell] optimiser state does not match the active set; asymptotes reset")
@@ -1062,11 +1103,14 @@ class Run:
                         if boundary_better(fe["J"], fe["viol"], gr["best_J"], gr.get("best_viol"), lw, feas_tol):
                             gr["best_J"], gr["best_xi"], gr["best_H"], gr["best_k"], gr["best_viol"] = (
                                 float(fe["J"]), xi.copy(), rs.hollow.copy(), k, float(fe["viol"]))
+                            gr["best_t"] = self.wall_t if uw else None
                         if stop:
                             gr["done"] = True
                             if gr["best_k"] != k:                # revert to the best boundary design
                                 xi, rs.hollow = gr["best_xi"].copy(), gr["best_H"].copy()
                                 model.set_hollow(rs.hollow)
+                                if uw:
+                                    self.wall_t = gr["best_t"]
                                 fe, sab = self._eval(model, xi, st, base, c_norm, None)
                                 last = (fe, xi.copy())
                                 why += f"; reverted to boundary {gr['best_k']} (J {gr['best_J']:+.5f})"
@@ -1085,9 +1129,11 @@ class Run:
                         model.set_hollow(rs.hollow)
                         gr["step"], gr["R_k"] = k + 1, R_k
                         act = model.active_mask()
+                        if uw:                                   # H grew: the new vertices of U get the wall t
+                            xi[nv:], dxdt = uwm.xi_a(self.wall_t, act[nv:])
                         if not lw:
                             xi, eta, nres = restore_mass(xi, vol, vol_grad, model.V0, act, tol=opt["mass_tol"])
-                        optimiser = new_optimiser(int(act.sum()))
+                        optimiser = new_optimiser(n_var())
                         s_J = None
                         prev_modes = fe["modes"]
                         t_R = time.time() - t0
@@ -1104,7 +1150,7 @@ class Run:
                         g_rho = cx.zeros(disc.n_elem)
                         g_rho[edense] = cx.asarray(v)
                         gd, ga = dm.pull_rho_hat(sab, g_rho)
-                        return np.concatenate([gd, ga])[act]
+                        return red(np.concatenate([gd, ga]))
                     g_con, dg_con = [], []
                     for name in cons:
                         gv = fe["g"].get(name, -np.inf)
@@ -1113,14 +1159,14 @@ class Run:
                             dg_con.append(pull(fe["dg"][name]) / con_scale)
                         else:
                             g_con.append(-1.0)
-                            dg_con.append(np.zeros(int(act.sum())))
+                            dg_con.append(np.zeros(n_var()))
                     snom = dm.forward(xi[:nv], xi[nv:], as_built=False)
                     V = dm.volume(snom)
                     gVd, gVa = dm.volume_grad(snom)
                     Gs, _ = dm.sliver(snom)
                     gGd, gGa = dm.sliver_grad(snom)
-                    gG = np.concatenate([gGd, gGa])[act]
-                    gV = np.concatenate([gVd, gVa])[act] / model.V0
+                    gG = red(np.concatenate([gGd, gGa]))
+                    gV = red(np.concatenate([gVd, gVa])) / model.V0
                     # lightweight: J = 1 − V/V0 (nominal V, as fe["J"] from _eval), ∂J/∂ξ = −∂(V/V0)/∂ξ; MMA
                     # minimises f0 = s_J (V/V0 − 1 + w_s G_s) with the floors as its only constraints
                     gJ = -gV if lw else pull(fe["dJ"])
@@ -1137,12 +1183,17 @@ class Run:
                         e = V / model.V0 - 1.0
                         g = np.array([e - tau, -e - tau] + g_con) / np.array([tau, tau] + [1.0] * len(cons))
                         dg = np.vstack([gV / tau, -gV / tau] + dg_con)
-                    x_act = xi[act]
+                    x_act = np.array([uwm.s_of(self.wall_t)]) if uw else xi[act]
                     t1 = time.time()
                     x_new = optimiser.step(x_act, f0, df0, g, dg)
                     t_mmasub = time.time() - t1
                     xi_new = xi.copy()
-                    xi_new[act] = x_new
+                    t_eval = self.wall_t if uw else np.nan       # the wall of the evaluated design (history)
+                    if uw:
+                        self.wall_t = uwm.t_of(x_new)
+                        xi_new[nv:], dxdt = uwm.xi_a(self.wall_t, act[nv:])
+                    else:
+                        xi_new[act] = x_new
                     t_mma = time.time() - t0
                     t0 = time.time()
                     nres = 0
@@ -1186,12 +1237,13 @@ class Run:
                                t_restore=t_res, t_upload=getattr(model, "t_upload", 0.0), t_iter=time.time() - t_it,
                                gpu_mem_GiB=_gpu_mem(), gpu_peak_GiB=fe["gpu_peak"], host_peak_GiB=host_peak_gib(),
                                c_norm=c_norm, sliver_w=w_s, stress_p=st.stress_p, beta=st.beta,
-                               V_V0=fe["V_V0"] if lw else mass_err + 1.0, g_max=fe["viol"])
+                               V_V0=fe["V_V0"] if lw else mass_err + 1.0, g_max=fe["viol"], wall_t=t_eval)
                     self._history(row)
                     self.log(f"[{self.start}] ph {ph} it {it:3d}  J {fe['J']:+.5f}  K/K0 {row['K_K0']:.4f}  P/P0 {row['P_P0']:.4f}  λB/λB0 "
                              f"{row['lamB_ratio']:.4f}  σ/σ0 {row['sig_ratio']:.4f}  V/V0-1 {mass_err:+.1e}  closed "
                              f"{closed_frac:.3f}  H {hollow_frac:.3f}  |dξ̃| {dxi:.4f}  FE {fe['t_fe']:.1f}s "
-                             f"it {row['t_iter']:.1f}s" + (f"  g_max {fe['viol']:+.4f}" if lw else ""))
+                             f"it {row['t_iter']:.1f}s" + (f"  g_max {fe['viol']:+.4f}" if lw else "")
+                             + (f"  t {t_eval:.4f} mm" if uw else ""))
                     if not lw and abs(mass_err) > opt["mass_tol"] * 1.0001:
                         raise RuntimeError(f"R1 violated after restoration: V/V0 - 1 = {mass_err:.2e}")
                     if gr is not None and not gr["done"]:
@@ -1247,7 +1299,8 @@ class Run:
             np.save(os.path.join(self.out, f"xi_{self.start}_phase{ph}.npy"), xi)
             np.savez(os.path.join(self.out, f"design_{self.start}_phase{ph}.npz"), xi=xi, phase=ph, D_comp=rs.D_comp,
                      hollow=np.zeros(0, bool) if rs.hollow is None else rs.hollow,
-                     R=np.zeros(0) if self.last_R is None else self.last_R)
+                     R=np.zeros(0) if self.last_R is None else self.last_R,
+                     **({"wall_t": self.wall_t} if uw else {}))
             self.write_fields(model, xi, rs.hollow, surf_vm)
             rs = RunState(self.start, ph + 1, 0, xi, c_norm, None, None, rs.D_comp, rs.hours_used, rs.hollow,
                           rs.growth)

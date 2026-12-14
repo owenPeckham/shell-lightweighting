@@ -71,6 +71,8 @@ Committed results for the three example parts (reports, summaries, fields, previ
 | `optimiser.starts` | `["solid"]` | Start designs (`uniform`, `dshell`, `neutral` remain available) |
 | `growth.enabled`, `growth.quantiles`, `growth.patience` | on, 0.1…1.0, `None` | The hollow-allowed region grows in order of the shear/flexure ratio R through every quantile (patience `None`: all quantiles run) |
 | `design.closure_skirt_mm` | 1.5 | Closure spreads over this skirt at closure borders (0 = off) |
+| `design.taper_mm` | `null` | Solid-to-hollow taper length (mm): `null` = the phase filter radius r_f (with `design.taper` true, the default), `0` = hard step (= `design.taper` false), L > 0 = L mm independent of r_f (ablation, docs/lightweighting/PLAN.md §11 A2) |
+| `design.uniform_wall` | `false` | Ablation: one wall thickness t (mm) over all hollow regions, no outward growth (d = 0), filter bypassed; MMA has one variable; the growth schedule still picks the hollow-allowed set. Solid start and `lightweight` only. Wall t per iteration in `history.csv` (`wall_t`) and the design npz (THEORY §3.11) |
 | `export.h_mm` | 0.2 | GPU streaming export resolution |
 | `export.escape_holes` | `false` | Escape (powder-removal) holes are optional; off: enclosed voids stay sealed |
 
