@@ -257,7 +257,10 @@ class Lightweight:
             hi = min(feas, key=lambda x: x["s"]) if feas else None
             lo = max([x for x in infe if hi is None or x["s"] < hi["s"]], key=lambda x: x["s"], default=None)
             if hi is None:
-                s_try = s_up if (not rows or rows[-1]["s"] < s_up - 1e-6) else None
+                if not tried_pred and s_pred is not None and (not rows or s_pred > rows[-1]["s"] + 1e-6):
+                    s_try, tried_pred = s_pred, True            # the screen's ln-ln prediction first
+                else:
+                    s_try = s_up if (not rows or rows[-1]["s"] < s_up - 1e-6) else None
                 if s_try is None:
                     self.r.log(f"  refine k = {k}: infeasible up to the saving limit s = {s_up:.3f} mm")
                     return
@@ -341,6 +344,11 @@ class Lightweight:
             else:
                 lo = self.evaluate(0, tf, "uniform")
                 if lo is not None and not lo["feasible"]:
+                    sw = self.sweep_by_k[0]
+                    s_hi = sw["s50"]
+                    if not np.isfinite(s_hi) or s_hi <= tf + 0.05 or s_hi >= sw["s_upper"]:
+                        s_hi = 0.5 * (tf + sw["s_upper"])
+                    self.evaluate(0, s_hi, "uniform")
                     self.refine(0, stage="uniform")
         elif feas and r.base["buckling"]["converged"]:
             n = int(cfg["search"]["n_screen"])

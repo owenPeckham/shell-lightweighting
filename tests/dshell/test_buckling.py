@@ -119,12 +119,11 @@ def test_euler_column_clamped_free():
 
 def test_ss_plate_uniaxial_compression():
     """'Hard' simple supports, as in Kirchhoff theory: w = 0 on the mid-plane edge lines and the tangential displacement
-    of every edge node tied (stiff penalty) to its mid-plane node, so the edge sections cannot twist. Supporting only the
+    of every edge node tied (exact constraint by substitution) to its mid-plane node, so the edge sections cannot twist. Supporting only the
     mid-plane line ('soft' SS) gives a boundary layer that lowers lambda1 by ~ t/b (-5.7 % at b/t = 20, -2.5 % at 40;
     LWR P1 probe), which is a property of that support, not an error of K_sigma. Loads: consistent tractions on both
-    loaded edges, so the prestress is exactly uniform. Expected: Kirchhoff k = 4 less ~1.4 % transverse shear."""
-    import pyamg
-    import scipy.sparse as sp
+    loaded edges, so the prestress is exactly uniform. Expected: Kirchhoff k = 4 less ~1.4 % transverse shear.
+    Solved with sparse LU + ARPACK (the constraint is outside fe.solve; LOBPCG is tested on the column)."""
     E, nu, b, t, nt = 1000.0, 0.3, 20.0, 1.0, 4
     h = t / nt
     n = int(round(b / h))
@@ -148,25 +147,30 @@ def test_ss_plate_uniaxial_compression():
     u_fix = np.where(mid & yb & np.isclose(X[:, 0], b / 2))[0]
     v_fix = np.where(mid & yb & (e0 | eb))[0]
     dofs = np.concatenate([3 * w_fix + 2, 3 * u_fix, 3 * v_fix + 1])
-    K = fe.assemble(m, E, nu)
-    kp = 1e4 * K.diagonal().max()
+    # exact multi-point constraint by substitution: full DOFs = T @ reduced DOFs (slaves copy their master's column)
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import splu
+    ndof = 3 * m.n_nodes
+    master = np.arange(ndof)
     key = {tuple(np.round(X[i, :2] / h).astype(int)): i for i in np.where(mid)[0]}
-    rows, cols, vals = [], [], []
     for sel, ax in ((e0 | eb, 1), (ey, 0)):
         for i in np.where(sel & ~mid)[0]:
-            j = key[tuple(np.round(X[i, :2] / h).astype(int))]
-            a, c = 3 * i + ax, 3 * j + ax
-            rows += [a, c, a, c]
-            cols += [a, c, c, a]
-            vals += [kp, kp, -kp, -kp]
-    K = (K + sp.csr_matrix((vals, (rows, cols)), shape=K.shape)).tocsr()
-    free = fe.free_dofs(K.shape[0], fixed_dofs=dofs)
-    Kff = fe.reduce(K, free)
-    ml = pyamg.smoothed_aggregation_solver(Kff, B=fe.rigid_body_modes(X)[free], symmetry="hermitian", max_coarse=1000)
-    u = np.zeros(K.shape[0])
-    u[free] = ml.solve(f[free], tol=1e-11, accel="cg", maxiter=3000)
-    sol = dict(u=u.reshape(-1, 3), Kff=Kff, free=free, ml=ml)
-    out = buckling.analyse(m, sol, E, nu, None, X[w_fix], exclude_bc_mm=0.0, tol=1e-6, maxiter=1500)
+            master[3 * i + ax] = 3 * key[tuple(np.round(X[i, :2] / h).astype(int))] + ax
+    fixed = np.zeros(ndof, bool)
+    fixed[dofs] = True
+    indep = np.where((master == np.arange(ndof)) & ~fixed)[0]
+    col = -np.ones(ndof, int)
+    col[indep] = np.arange(len(indep))
+    rows = np.where(col[master] >= 0)[0]
+    T = sp.csr_matrix((np.ones(len(rows)), (rows, col[master[rows]])), shape=(ndof, len(indep)))
+    K = fe.assemble(m, E, nu)
+    Kr = (T.T @ K @ T).tocsc()
+    u = T @ splu(Kr).solve(T.T @ f)
+    _, _, sig = fe.cell_stresses(m, u.reshape(-1, 3), E, nu)
+    Ks = buckling.geometric_stiffness(m, sig)
+    r = buckling.reference_eigsh(Kr.tocsr(), (T.T @ Ks @ T).tocsr(), 3)
+    lams = buckling.lambdas(r["mu"])
+    out = dict(lam1=lams[0], lams=lams, converged=True, iterations=0)
     lam_ex = 4 * np.pi ** 2 * E / (12 * (1 - nu ** 2)) * (t / b) ** 2 * b * t / P
     err = out["lam1"] / lam_ex - 1
     _p(f"SS plate (hard): lambda1 = {out['lam1']:.5f}, Kirchhoff {lam_ex:.5f}, err = {100 * err:+.2f} %, "
