@@ -52,7 +52,7 @@ Source: Isambard `/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting
 
 Not re-analysed: the ablation and sensitivity variants.
 
-**Transfer.** Copy Isambard → BluePebble directly (scp between clusters, not OneDrive). Test with one small file first.
+**Transfer.** A direct copy is not possible (Isambard cannot resolve BluePebble; checked 2026-12-14): use the bundle and the laptop steps in `TRANSFER.md` (this folder). Original text: copy Isambard → BluePebble directly (scp between clusters, not OneDrive). Test with one small file first.
 If outbound SSH from Isambard or inbound to BluePebble is blocked, pull from BluePebble, or stage through the laptop's
 local disk; tell Owen if neither works. Record SHA-256 and size of every file copied.
 
