@@ -13,6 +13,8 @@
 - Slurm slot cap raised to **24 for this study** (Owen, 2026-12-14): dshell agent 8, cshell-ablation agent 4, main 12. (`job_budget.sh` still reports against 8.)
 - Owen's additions A1–A5 (PLAN §11), 2026-12-14.
 - Slot cap raised to **36** (Owen, 2026-12-14 10:45 UTC): dshell agent 12, cshell-ablation agent 4, main 20.
+- D-A2 (Claude, 2026-12-14 11:50, provisional): `design.uniform_wall` with d = 0 is infeasible by physics (inward-only removal always raises c; runs uniformwall Cantilever/L-bracket returned the solid). Redefined as two scalars, uniform outward offset d_u and inner a_u (wall d + a uniform; dshell's uniform shell d = s, a = 0 is a special case). Ablation agent resumed; runs `uniformwall2`.
+- margin0 runs rejected on all parts (opt c/c* 1.000, shifted 1.001): evidence for m = 0.02.
 - Guard tolerance rtol 1e-6 for cshell (Claude, 2026-12-14, provisional): old code not bit-reproducible.
 
 ## Gates and code state
@@ -23,6 +25,8 @@
 | P0 cshell guard | 047a512 golden (job 9381026, rep 9381299) vs wip1 (9381218) | `runs_cshell/LWR_guard/` | PASS rtol 1e-6 (old code not bit-reproducible: deviation, PLAN §11) |
 | P2 cshell retarget | bf5104f | GPU 9381220: FD floor_L 1.8e-4, floor_K 1.2e-5; 1 mock test fixed after | pass (CPU suite 9381222 pending) |
 | P2b cshell ablation switches | 642b66b (`study/lwr-cshell-ablation`) | FD V/V0 1.3e-5, floor_K 5.9e-5, floor_L 8.9e-5 (9382674, 9383337); guard PASS (9382134); full suites 9383179 / 9382752 pending | pass (suites pending) |
+| P1/P3 dshell | 05b7792 merged (404a02a) | 15 tests (9383791); Euler +0.06 %, plate −1.7 %; K_σ FD 1e-13; LOBPCG vs ARPACK 6e-10; constant_mass guard rtol 1e-6 (old code differs ~1e-13 run to run) | pass |
+| P4 solids dshell vs cshell (0.4 mm) | 9381723 vs 9381768 | c0 within 0.03 %, λ1,0 within 0.4 % on all three parts | pass |
 | STEP export (D7) | bf5104f | 9381468: MBB LW1 3.76 M → 200 k faces, STEP vol rel −1.3e-4, 5.3 min, 5.8 GB | pass |
 
 ## Jobs and agents in flight
@@ -32,6 +36,7 @@
 | developer (cshell ablation) | bf5104f → `study/lwr-cshell-ablation` | §11 A2 | 2026-12-14 | completion → merge, ablation rows (4 slots) |
 | 9381768 (array 1-3%3) | bf5104f | cshell default lightweight, 3 parts → `runs_cshell/LWR/default/<Part>` | 2026-12-14 | watch_jobs → check, launch sensitivity rows |
 | 9382491 (array 4-21%18) | bf5104f | cshell sensitivity: margin 0/0.05, filter 2.0/4.5, schedule B-only, caps ×2 (rows of `runs_cshell.csv`) | 2026-12-14 | watch_jobs → collect |
+| 9385748 (array 1-18%18) | 3bbe905 | dshell: default, uniform, joint_k 0.8/3.2, min_region_fraction 0.001/0.004 × 3 parts → `runs_dshell/LWR/<name>/<Part>` | 2026-12-14 11:43 | watcher → collect |
 | 9384215 (array 22-33%12) | 642b66b (ablation branch) | cshell ablation rows: uniform wall; taper 0 / 1.5 / 6 mm | 2026-12-14 11:15 | watcher → collect |
 | 9381028 / 9381041 | 047a512 | baseline CPU/GPU suites | 2026-12-14 | for comparison with 9381222 |
 
