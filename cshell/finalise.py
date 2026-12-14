@@ -450,15 +450,19 @@ def finalise(run_dir: str, ctx=None, *, out_dir: str | None = None, rescore: boo
         xi = np.load(os.path.join(run_dir, best["xi_file"]))
         D_comp = float(best["D_comp"])
         hollow = None
+        wall = None
         try:                                              # C2 run: design_<start>_phase<k>.npz holds H and D_comp
             from .optimise import load_design
             dd = load_design(run_dir, best["start"], last)
             xi, hollow, D_comp = dd["xi"], dd["hollow"], float(dd["D_comp"])
+            wall = dd.get("wall")                         # design.uniform_wall: d_u, a_u, w (mm)
         except (ImportError, FileNotFoundError, KeyError) as e:
             log(f"[finalise] no design npz ({e}); xi from {best['xi_file']}, hollowing allowed everywhere")
         opt = dict(J=best["J_opt"], K_K0=best["K_K0_opt"], lamB_ratio=best.get("lamB_ratio_opt"),
                    sig_ratio=best.get("sig_ratio_opt"), mass_err=best["mass_err"], start=best["start"],
                    xi_file=best["xi_file"], phase=last, D_comp=D_comp)
+        if wall:
+            opt["uniform_wall"] = wall
         from . import config as ccfg
         tol = ccfg.feasibility_log_tol(cfg)
         lb, sg = opt["lamB_ratio"], opt["sig_ratio"]

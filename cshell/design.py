@@ -250,61 +250,88 @@ class IdentityFilter:
 
 
 class UniformWall:
-    """design.uniform_wall (docs/lightweighting/PLAN.md §11 A2): one wall thickness t (mm) on every vertex of U =
-    non-passive ∩ H, d = 0. The design stays the per-vertex ξ of the default chain (so checkpoints, export and
-    finalise rebuild it with `design_vertex_fields` unchanged), with F = I and ξᵃ_i(t) the inverse of the inset map
-    at d = 0: a_i(ξ̃) = t (pre-skirt, pre-taper). a(ξ̃) rises monotonically from a_lo = softplus(t_min) at ξ̃ = 0 to
-    a_cl at ξ̃ = ξ_c (open branch, then the closure band), so for a_lo ≤ t < a_cl,i a unique ξ̃ gives a = t exactly,
-    and for t ≥ a_cl,i the vertex is closed (ξᵃ = 1). Away from the taper zone (τ_a = 1) and the closure skirt the
-    wall is therefore exactly t wherever the vertex is open (where t ≥ r_MA it has no void and is solid). Vertices
-    outside U carry ξᵃ = 1 (closed, as passive and τ_a = 0 force anyway).
-    Reduced gradient: ∂R/∂t = Σ_{i∈U} (∂R/∂ξᵃ_i) dξᵃ_i/dt with dξᵃ_i/dt = 1/(∂a_i/∂ξ̃)|_{ξ̃=ξᵃ_i} (0 where clamped or
-    closed); with τ_a = 1 this is Σ ∂R/∂a_i. MMA works on s = (t − t_lo)/(t_hi − t_lo) ∈ [0, 1], t_lo = a_lo
-    (the t_min bound), t_hi = max a_cl over non-passive vertices (everything closed); both independent of H."""
+    """design.uniform_wall (docs/lightweighting/PLAN.md §11 A2, two scalars): a uniform outward offset d_u and a uniform
+    inner offset a_u (mm) on the hollow-allowed set U = non-passive ∩ H, so the wall w = d + a is uniform wherever d is
+    not clearance-limited (dshell's uniform shell, d = s and a = 0, is the case a_u = 0). The design stays the
+    per-vertex ξ of the default chain (checkpoints, export and finalise rebuild it with `design_vertex_fields`
+    unchanged), with F = I and
+      ξᵈ_i = τ_a,i min(d_u/d^hi_i, 1)       → d_i = min(d_u, d^hi_i) τ_a,i τ_d,i  (0 outside H and on passive; the
+                                               hollow-set taper τ_a also tapers d where the void tapers shut)
+      ξᵃ_i: a_i(ξ̃, a_lo(d_i)) = a_u        the inverse of the inset map at the vertex's d (bisection on [0, ξ_c]).
+    a(ξ̃) rises monotonically from a_lo(d) at ξ̃ = 0 to a_cl at ξ̃ = ξ_c, so for a_lo(d_i) ≤ a_u < a_cl,i the root is
+    unique and a_i = a_u exactly (pre-skirt, τ_a = 1); for a_u < a_lo(d_i) the D1 bound holds the wall at
+    w ≈ max(d + a_u, t_min) (ξᵃ = 0); for a_u ≥ a_cl,i the vertex is closed (ξᵃ = 1). Vertices outside U: ξᵃ = 1.
+    Jacobian (`fields`): ∂ξᵈ_i/∂d_u = τ_a,i/d^hi_i (d_u < d^hi_i), ∂ξᵃ_i/∂a_u = 1/(∂a/∂ξ̃), and, since ξᵃ keeps
+    a = a_u while d moves a_lo(d), ∂ξᵃ_i/∂d_u = −(∂a/∂a_lo)(∂a_lo/∂d)(∂d_i/∂d_u)/(∂a/∂ξ̃) (implicit function);
+    0 where clamped or closed. Reduced gradient: ∂R/∂(d_u, a_u) = Jᵀ ∂R/∂ξ.
+    MMA works on s = (d_u/d_top, a_u/a_top) ∈ [0, 1]², d_top = max d^hi and a_top = max a_cl over non-passive
+    vertices, both independent of H."""
 
     def __init__(self, ds: DesignSpace):
         self.ds = ds
         self.nv = len(ds.r_ma)
         pool = ~np.asarray(ds.passive, bool)
-        self.a_lo = softplus(np, np.full(self.nv, ds.t_min), ds.soft_w)[0]          # d = 0
         self.a_cl = np.asarray(ds.a_hi if ds.a_cl is None else ds.a_cl, float)
-        self.t_lo = float(self.a_lo[0])
-        self.t_hi = float(self.a_cl[pool].max()) if pool.any() else self.t_lo + 1.0
+        self.d_hi = np.asarray(ds.d_hi, float)
+        self.d_top = float(self.d_hi[pool].max()) if pool.any() else 0.0
+        self.a_top = float(self.a_cl[pool].max()) if pool.any() else 1.0
         self.xc = 1.0 if ds.closure_xi is None else float(ds.closure_xi)
 
-    def t_of(self, s) -> float:
-        return self.t_lo + (self.t_hi - self.t_lo) * float(np.ravel(s)[0])
+    @property
+    def scale(self) -> np.ndarray:
+        return np.array([max(self.d_top, 1e-12), self.a_top])
 
-    def s_of(self, t: float) -> float:
-        return float(np.clip((t - self.t_lo) / (self.t_hi - self.t_lo), 0.0, 1.0))
+    def to_s(self, w) -> np.ndarray:
+        return np.clip(np.asarray(w, float) / self.scale, 0.0, 1.0)
 
-    def _a(self, xt):
+    def from_s(self, s) -> np.ndarray:
+        return np.clip(np.asarray(s, float).ravel(), 0.0, 1.0) * np.array([self.d_top, self.a_top])
+
+    def _a(self, xt, a_lo):
         xh, dxh = closure_projection(np, xt, self.ds.closure_xi)
-        a, _, dadxt = inset_map(np, self.ds, xt, xh, dxh, self.a_lo)
-        return a, dadxt
+        return inset_map(np, self.ds, xt, xh, dxh, a_lo)
 
-    def xi_a(self, t: float, U) -> tuple:
-        """(ξᵃ (nv,), dξᵃ/dt (nv,)) for wall t on the vertex set U (bool)."""
+    def fields(self, w, U) -> tuple:
+        """(ξ (2 nv), J (2 nv × 2) = ∂ξ/∂(d_u, a_u)) for w = (d_u, a_u) on U (bool)."""
+        ds, nv = self.ds, self.nv
+        d_u, a_u = float(w[0]), float(w[1])
         U = np.asarray(U, bool)
-        lo, hi = np.zeros(self.nv), np.full(self.nv, self.xc)
-        for _ in range(64):                                   # bisection: a(ξ̃) is monotone on [0, ξ_c]
+        ta, td = np.asarray(ds.tau_a(np), float), np.asarray(ds.tau_d(np), float)
+        has = U & (self.d_hi > 0)
+        dh = np.where(has, self.d_hi, 1.0)
+        lin = has & (d_u < self.d_hi)
+        xd = np.where(has, ta * np.minimum(d_u / dh, 1.0), 0.0)
+        dxd = np.where(lin, ta / dh, 0.0)
+        d = self.d_hi * np.clip(xd, 0.0, 1.0) * td                        # the chain's d (design_vertex_fields)
+        dd = np.where(lin, ta * td, 0.0)                                  # ∂d_i/∂d_u
+        a_lo, sig = softplus(np, ds.t_min - d, ds.soft_w)                # ∂a_lo/∂d = −σ
+        lo, hi = np.zeros(nv), np.full(nv, self.xc)
+        for _ in range(64):                                               # bisection: a(ξ̃) monotone on [0, ξ_c]
             mid = 0.5 * (lo + hi)
-            below = self._a(mid)[0] < t
+            below = self._a(mid, a_lo)[0] < a_u
             lo, hi = np.where(below, mid, lo), np.where(below, hi, mid)
         x = 0.5 * (lo + hi)
-        _, dadxt = self._a(x)
-        closed = t >= self.a_cl
-        clamped = t <= self.a_lo
-        dx = np.where(closed | clamped | (dadxt <= 1e-14), 0.0, 1.0 / np.maximum(dadxt, 1e-14))
-        x = np.where(closed, 1.0, np.where(clamped, 0.0, x))
-        return np.where(U, x, 1.0), np.where(U, dx, 0.0)
+        _, dadlo, dadxt = self._a(x, a_lo)
+        closed = a_u >= self.a_cl
+        clamped = a_u <= a_lo
+        free = U & ~closed & ~clamped & (dadxt > 1e-14)
+        inv = np.where(free, 1.0 / np.maximum(dadxt, 1e-14), 0.0)
+        dxa_da = inv
+        dxa_dd = inv * dadlo * sig * dd                                   # −(∂a/∂a_lo)(−σ)(∂d/∂d_u)/(∂a/∂ξ̃)
+        xa = np.where(closed, 1.0, np.where(clamped, 0.0, x))
+        xa = np.where(U, xa, 1.0)
+        J = np.zeros((2 * nv, 2))
+        J[:nv, 0] = dxd
+        J[nv:, 0] = dxa_dd
+        J[nv:, 1] = dxa_da
+        return np.concatenate([xd, xa]), J
 
-    def start_t(self) -> float:
-        """Solid start: t = max r_MA over non-passive vertices (no void anywhere; the thickest section has a
-        zero-thickness void on its medial axis, so ∂V/∂t ≠ 0, as the default solid start a = r_MA)."""
+    def start(self) -> np.ndarray:
+        """Solid start: d_u = 0, a_u = max r_MA over non-passive vertices (no void; a zero-thickness void at the
+        thickest section keeps ∂V/∂a_u ≠ 0, as the default solid start a = r_MA)."""
         pool = ~np.asarray(self.ds.passive, bool)
-        t = float(np.asarray(self.ds.r_ma)[pool].max()) if pool.any() else self.t_hi
-        return float(np.clip(t, self.t_lo, self.t_hi))
+        a = float(np.asarray(self.ds.r_ma)[pool].max()) if pool.any() else self.a_top
+        return np.array([0.0, min(a, self.a_top)])
 
 
 def _xp(a):
