@@ -61,6 +61,10 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   block: S0 volume ref = mass.final_g / ρ (SDF field volume), also records summary `final mesh`. Transfer log:
   origin/study/abaqus-transfer-log `TRANSFER_LOG.md`.
 
+- S0 dshell (gate passed) [measured, 20878173]: rw2_default L-bracket 2 shells (1 void), 508 k faces, V 40 263.4 vs
+  field 40 292.9 mm³ (−0.073 %); MBB 3 (2), 1.24 M faces, 80 571.6 vs 80 620.4 (−0.061 %); watertight, consistent
+  winding; matches watertight_export.md. **S0 now complete for every design in the brief.**
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
@@ -69,7 +73,7 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
 | ~~S0 bundle surfaces (10, incl. dfamon)~~ done, PASS | 20877534 | 3394a11 | bg watcher → S0 table |
 | ~~bundle re-upload check~~ | stopped 23:1x: transfer 2 arrived | – | – |
-| S0 dshell (2) | 20878173 | 733ba98 | bg watcher → S0 table |
+| ~~S0 dshell (2)~~ PASS | 20878173 | 733ba98 | bg watcher → S0 table |
 | S1 mesh dshell (4 rows), 48 GB / 4 h | 20878174 | 733ba98 | → S3 |
 
 ## Licences and slots
