@@ -301,6 +301,20 @@ The second term is zero when the band covers the interior. Sum in float64. V₀ 
 
 ---
 
+### 3.11 Ablation switches: uniform wall and taper length (docs/lightweighting/PLAN.md §11 A2)
+
+**Uniform wall (`design.uniform_wall`).** One thickness t (mm) replaces the per-vertex fields on U = non-passive ∩ H. d = 0 (d^{hi} = 0), and the filter is the identity, so a is not smeared. The design is still stored as the per-vertex ξ of §3.4, so checkpoints, export and finalise rebuild it with the unchanged chain: ξᵃ_i(t) is the inverse of the inset map at d = 0,
+
+$$a_i(\tilde\xi) = t \quad\text{for } a^{lo} \le t < a^{cl}_i, \qquad \xi^a_i = 1 \text{ (closed) for } t \ge a^{cl}_i, \qquad \xi^a_i = 1 \text{ off } U,$$
+
+found per vertex by bisection on [0, ξ_c]. a_i(ξ̃) (open branch a_lo + softplus(a_top − a_lo) ξ̂, then the closure band to a^{cl}, §3.8) is continuous and non-decreasing from a^{lo} = w_s softplus(t_min/w_s) at ξ̃ = 0 to a^{cl}_i at ξ̃ = ξ_c, so the root is unique. Hence the wall is exactly t on every open vertex away from the solid-to-hollow taper (τ_a < 1) and the closure skirt (which only raises a towards a^{cl} next to closed regions); where t ≥ r_MA the vertex has no void and is solid, and where t reaches a^{cl} it is closed for the export's closure rule too. The reduced gradient is
+
+$$\frac{\partial R}{\partial t} = \sum_{i\in U} \frac{\partial R}{\partial \xi^a_i}\,\frac{d\xi^a_i}{dt}, \qquad \frac{d\xi^a_i}{dt} = \Big(\frac{\partial a_i}{\partial \tilde\xi}\Big)^{-1}\Big|_{\tilde\xi = \xi^a_i}$$
+
+(0 where the vertex is closed or t ≤ a^{lo}); with τ_a = 1 and no skirt this is Σ_U ∂R/∂a_i. MMA works on s = (t − t_lo)/(t_hi − t_lo) ∈ [0,1] with t_lo = a^{lo} (the t_min bound) and t_hi = max over non-passive vertices of a^{cl} (all closed); both are independent of H, so s keeps its meaning while H grows. The solid start is t = max r_MA over non-passive vertices (no void; a zero-thickness void at the thickest section keeps ∂V/∂t ≠ 0). When H grows, the new vertices of U take the current t. The mode needs the solid start and the lightweight objective (no mass restoration).
+
+**Taper length (`design.taper_mm`).** τ_d and τ_a ramp from 0 to 1 as S(dist/L) over the surface distance from the passive (or closed) set. L = r_f of the phase by default (`null`), L = 0 is the hard 0/1 step (identical to `design.taper = false`), and L > 0 fixes the ramp length independently of the filter radius.
+
 ## 4. Mechanics model
 
 ### 4.1 Finite-element discretisation
