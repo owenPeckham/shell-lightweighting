@@ -66,6 +66,14 @@ dshell matrix, array 9385748 @ 3bbe905 (18/18 COMPLETED, 7–42 min, 2.5–12 GB
 - Segmentation sensitivity: no effect on the decision (all variants pick k = 0 or solid).
 Region map rerun with the study dshell segmentation: 38 part-runs, area sums vs summary ≤ 1.7e-4.
 
+cshell B4, array 9385969 @ 1a44348 (6/6, 26–47 min) [measured], all accepted:
+| Part | default (c*/λ*, DfAM off) | Pmode_dfamoff (P, DfAM off) | dfamon (c*/λ*, DfAM on) | PR #4 (P, DfAM on) |
+|---|---|---|---|---|
+| Cantilever | 6.8 % | 6.8 % | 2.4 % | 2.4 % |
+| L-bracket | 10.7 % | 7.1 % | 6.1 % | 3.9 % |
+| MBB | 19.1 % | 19.1 % | 14.9 % (λ1/λ* 1.020: near binding) | 14.9 % |
+The strength constraint costs mass only on the L-bracket. DfAM costs mass on all three parts and accounts for the whole PR #4 gap on Cantilever and MBB.
+
 ## Pilot timings and budget used
 | Case | Wall time | Resources | Slots used / cap |
 |---|---|---|---|
