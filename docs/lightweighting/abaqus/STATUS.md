@@ -11,9 +11,8 @@ Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WOR
 2. Designs (transfer 1) are in `designs/t1/` (copied from `bundle/` while TRANSFER_DONE existed; manifest re-checked
    34/34 OK; unpacked SHA-256 in `designs/t1/SHA256_unpacked.txt`). S0 array 20877468 (10 surfaces) → then S1 meshes
    for solidstl, cshell-default, cshell-uniformwall2 (dfamon rows commented out in designs.tsv until the rest pass).
-3. dshell re-upload: `scripts/check_bundle.sh` every 20 min (one background wait per check) for `transfer=2` with a
-   non-zero dshell_rw2_default count; then re-run `sha256sum -c MANIFEST.sha256`, copy to `designs/t2/`, add the
-   dshell L-bracket/MBB rows to S0–S6. **Stop watching at 2026-12-15T04:22Z** (6 h, Owen) and note it here.
+3. dshell: transfer 2 ARRIVED 23:05Z (bundle watch stopped, its purpose done; checks at 22:42 none, 23:02 copy in
+   progress). S0 20878173 + S1 20878174 (dshell-rw2_default L-bracket/MBB, 2 scales) → S3–S6 with the rest.
 4. S4 solid vs thesis gate (5 %), mesh convergence (2 %), then S6 Riks for solid + cshell.
 
 Resume: `cd` to the worktree, read this file, `scripts/driver.sh <mesh|abq|post>` resubmits only what lacks its
@@ -56,6 +55,12 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   S0 of rw2_default — L-bracket 2 shells (1 void), MBB 3 (2), every edge used twice, volume vs field −0.073 / −0.061 %.
   The STL files themselves come with bundle transfer 2.
 
+- Transfer 2 [measured 23:1x]: `sha256sum -c MANIFEST.sha256` 44/44 OK (re-run here); all 34 transfer-1 files
+  byte-identical (unpacked SHA-256 vs designs/t1), so the t1 copies in use stay valid. dshell_rw2_default L-bracket/MBB
+  copied to `designs/t2/` (unpacked SHA-256 in designs/t2/SHA256_unpacked.txt). dshell summaries have no `export`
+  block: S0 volume ref = mass.final_g / ρ (SDF field volume), also records summary `final mesh`. Transfer log:
+  origin/study/abaqus-transfer-log `TRANSFER_LOG.md`.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
@@ -63,7 +68,9 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 | S1 mesh designs (8 rows: cshell default ×3, uniform L-bracket; 2 scales), 64 GB / 6 h, %8 | 20878097 | same | → S1 gate, S3 |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
 | ~~S0 bundle surfaces (10, incl. dfamon)~~ done, PASS | 20877534 | 3394a11 | bg watcher → S0 table |
-| bundle re-upload check (dshell) | bg shell, every 20 min until 04:22Z | – | transfer=2 → verify, S0–S6 dshell |
+| ~~bundle re-upload check~~ | stopped 23:1x: transfer 2 arrived | – | – |
+| S0 dshell (2) | 20878173 | 733ba98 | bg watcher → S0 table |
+| S1 mesh dshell (4 rows), 48 GB / 4 h | 20878174 | 733ba98 | → S3 |
 
 ## Licences and slots
 Abaqus tokens held 0 (2026-12-14 22:xx). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
