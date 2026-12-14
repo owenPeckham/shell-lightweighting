@@ -29,11 +29,17 @@ COARSE = {"grid": {"sdf_mm": 0.8, "fe_factor": 2}, "check": {"fe_factor": 1}, "r
           "export": {"step": False}, "verbose": False}
 
 
+_OUT_DIR = []
+
+
 def _out():
-    d = os.environ.get("DSHELL_TEST_OUT") or (os.path.join(ROOT, "runs_dshell", "LWR_tests")
-                                              if os.path.isdir(os.path.join(ROOT, "runs_dshell")) else tempfile.mkdtemp())
-    os.makedirs(d, exist_ok=True)
-    return d
+    """Output directory, created once per session (a fresh mkdtemp on every call lost the run's outputs)."""
+    if not _OUT_DIR:
+        d = os.environ.get("DSHELL_TEST_OUT") or (os.path.join(ROOT, "runs_dshell", "LWR_tests")
+                                                  if os.path.isdir(os.path.join(ROOT, "runs_dshell")) else tempfile.mkdtemp())
+        os.makedirs(d, exist_ok=True)
+        _OUT_DIR.append(d)
+    return _OUT_DIR[0]
 
 
 _SETUP = {}
