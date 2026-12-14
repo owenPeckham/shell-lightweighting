@@ -21,14 +21,14 @@ names in their text.
 | `INDEX.md` | This map |
 | `LICENSE` | Licence |
 | `ushell/` | Fusion 360 add-in: `ShellOptimisation.py`, `ShellOptimisation.manifest` (Fusion keys on these names), `resources/`, `logs/` |
-| `dshell/` | Discrete-region optimiser (Python package): `README.md`, `requirements.txt`, `cli.py`, `config.py`, `geometry.py` (STEP, tessellation), `segment.py`, `field.py`, `fe.py` (voxel FE), `mechanics.py`, `optimise.py`, `report.py`, `util.py` |
+| `dshell/` | Discrete-region optimiser (Python package): `README.md`, `requirements.txt`, `cli.py`, `config.py`, `geometry.py` (STEP, tessellation), `segment.py`, `field.py`, `fe.py` (voxel FE), `mechanics.py`, `optimise.py`, `lightweight.py` (default lightweight search), `buckling.py` (global linear buckling), `report.py`, `util.py`, `cluster/` (Slurm wrappers) |
 | `cshell/` | Continuous optimiser (Python package): `README.md`, `cluster/` (Slurm scripts), `cli.py`, `config.py`, `surface.py`, `band.py`, `design.py`, `objective.py`, `fe_twogrid.py` / `fe_sparse.py` / `fea.py` (FE), `mma.py`, `optimise.py`, `finalise.py`, `export.py`, `validate.py` / `bodyfit_gpu.py`, `report.py` (`collect.py`: legacy Stage 2) |
 | `examples/parts/` | The three Study 1 STEP parts: `Solid MBB.step`, `Solid Cantilever.step`, `Solid L-bracket.step` (shared by all optimisers) |
 | `examples/dshell/` | dshell configs (`mbb.json`, `cantilever.json`, `l_bracket.json`) and `runs/<part>/` results |
 | `examples/cshell/` | cshell configs (`mbb.json`, `cantilever.json`, `l_bracket.json`), `bench/` (B1–B3 benchmark parts + configs, `make_bench.py`), `runs/<part>/` results, `runs_escape_floor1/<part>/` (escape holes, all floors 1.00) |
 | `docs/cshell/` | cshell theory, status, validation, benchmarks, plans, research notes and Owen's reference FE code (details below) |
 | `feasibility/` | Feasibility prototype for variable thickness (scripts, results JSON, figures; `feasibility/README.md`) |
-| `tests/dshell/` | dshell tests (scripts: `test_basic.py`, `validate_tubes.py`, `validate_thin_wall.py`) |
+| `tests/dshell/` | dshell tests (`test_basic.py`, `test_buckling.py`, `test_lightweight.py`, `compare_runs.py`, `golden/` configs; scripts `validate_tubes.py`, `validate_thin_wall.py`) |
 | `tests/cshell/` | cshell pytest suite (CPU by default, `@pytest.mark.gpu` tests need CUDA) |
 
 ## Results and reports, per optimiser and part

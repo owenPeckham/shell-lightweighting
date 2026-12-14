@@ -87,36 +87,44 @@ def relative_residuals(A, B, X, mu) -> np.ndarray:
 
 
 def solve_lobpcg(Kff, Ksff, M=None, n_modes: int = 6, tol: float = 1e-6, maxiter: int = 400, X0=None, seed: int = 0,
-                 chunk: int = 15, log=None) -> dict:
-    """Largest mu of (-Ks) x = mu K x by LOBPCG in chunks of `chunk` iterations (warm restarts), until mode 1's
-    relative residual <= tol or maxiter. M: preconditioner approximating K^-1 (callable or LinearOperator)."""
+                 chunk: int = 50, log=None) -> dict:
+    """Largest mu of (-Ks) x = mu K x by LOBPCG in calls of up to `chunk` iterations (warm restarts), until mode 1's
+    relative residual <= tol or maxiter. M: preconditioner approximating K^-1 (callable or LinearOperator).
+
+    scipy's tolerance is absolute (B-normalised X), so it is set from the current |mu_1| ||B x_1||: from the warm start's
+    Rayleigh quotient when X0 is given (the call can then stop early), else after the first call. A restarted call that
+    makes no progress (scipy exits after <= 2 iterations, e.g. on an ill-conditioned Gram matrix) gets its trailing
+    block vectors re-randomised; three such stalls end the solve (reported as not converged). LWR P3: restarting a cold
+    15-iteration chunk stalled at mu_1 < 0 on the MBB, while one 50-iteration first call converges (to ~1e-9)."""
     n = Kff.shape[0]
     d = float(Kff.diagonal().mean())
     B = (Kff * (1.0 / d)).tocsr()
     A = (Ksff * (-1.0 / d)).tocsr()
     rng = np.random.default_rng(seed)
     X = rng.standard_normal((n, n_modes))
+    scale = 1e-30
     if X0 is not None:
         m = min(X0.shape[1], n_modes)
         X[:, :m] = X0[:, :m] + 1e-3 * np.linalg.norm(X0[:, :m], axis=0) / np.sqrt(n) * rng.standard_normal((n, m))
+        BX = B @ X[:, :m]
+        rq = np.einsum("ij,ij->j", X[:, :m], A @ X[:, :m]) / np.maximum(np.einsum("ij,ij->j", X[:, :m], BX), 1e-300)
+        j = int(np.argmax(rq))
+        if rq[j] > 0:
+            scale = rq[j] * np.linalg.norm(BX[:, j]) / np.sqrt(max(X[:, j] @ BX[:, j], 1e-300))
     Mop = None
     if M is not None:
         Mop = M if isinstance(M, LinearOperator) else LinearOperator((n, n), matvec=M, matmat=lambda R: np.column_stack(
             [M(R[:, j]) for j in range(R.shape[1])]), dtype=float)
-    its, mu, res = 0, None, None
+    its, mu, res, stalls = 0, None, None, 0
     t0 = time.time()
     while its < maxiter:
         it = min(chunk, maxiter - its)
-        # lobpcg's own tolerance is absolute (B-normalised X): scale ours by the current magnitudes
-        if mu is None:
-            scale = 1e-30
-        else:
-            scale = max(np.abs(mu[0]) * np.linalg.norm(B @ X[:, :1]), 1e-30)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             mu_, X, hist = lobpcg(A, X, B=B, M=Mop, tol=tol * scale, maxiter=it, largest=True,
                                   retResidualNormsHistory=True)
-        its += max(len(hist) - 1, 1)
+        done = max(len(hist) - 1, 1)
+        its += done
         o = np.argsort(-mu_)
         mu, X = mu_[o], X[:, o]
         res = relative_residuals(A, B, X, mu)
@@ -124,6 +132,12 @@ def solve_lobpcg(Kff, Ksff, M=None, n_modes: int = 6, tol: float = 1e-6, maxiter
             log(f"      LOBPCG it {its}: mu1 = {mu[0]:.6e}, rel res {res[0]:.1e}")
         if res[0] <= tol:
             break
+        scale = max(np.abs(mu[0]) * np.linalg.norm(B @ X[:, :1]), 1e-30)
+        if done <= 2:
+            stalls += 1
+            if stalls >= 3:
+                break
+            X[:, 1:] = X[:, 1:] + 0.1 * rng.standard_normal((n, n_modes - 1)) * np.linalg.norm(X[:, 1:], axis=0) / np.sqrt(n)
     return dict(mu=mu, X=X, residuals=res, iterations=its, converged=bool(res[0] <= tol), t=time.time() - t0)
 
 
