@@ -164,3 +164,37 @@ Owen, 2026-12-14: D1 (a) 1.2 mm; D2–D4 Claude's recommendation; D5 σ_y 36.6, 
 - `FUTURE_WORK.md` and the STATUS close-out.
 - The study branch is pushed. Merging (PR #4 first, then this branch) is your call.
 - Cleanup after your OK: the dshell worktree in `/projects` and the pilot outputs.
+
+## 11. Additions (Owen, 2026-12-14, after approval)
+
+Owen's additions to the brief are folded in here. They are part of the approved plan.
+
+**A1. Uniform-shell comparator (required).** dshell gets `search.mode = "uniform"`: every region except the mounts is forced hollow (k = 0), with one common wall s. The lightest feasible s is found by safeguarded secant/bisection at the same c\*/λ\* requirements, with the same check grid and acceptance. It is its own run per part, with its own budget (`search.max_fe_evaluations`, default 8), and is reported even when it does not save mass.
+
+**A2. cshell ablation switches (defaults unchanged).**
+- `design.uniform_wall`: false (default) | true. When true, one scalar wall thickness t over all hollow regions replaces the per-vertex fields. d = 0, so there is no outward growth. The inner offset a = t on every hollow-allowed, non-passive vertex; where t reaches the section depth a^hi the vertex closes (solid) naturally. The growth schedule still chooses the hollow-allowed set, and MMA works on the one variable. The gradient is the sum of the per-vertex a-gradients, the filter is bypassed for a, and the minimum is still t_min.
+- `design.taper_mm`: null (default = the phase filter radius r_f, the current behaviour) | 0 (hard solid-to-hollow step, = `design.taper = false`) | L > 0 (taper length L in mm, independent of r_f).
+- Each switch gets a unit test and an FD check of the reduced gradient. A guard confirms the default path is unchanged (rtol 1e-6, below).
+
+**A3. Run matrix on the three Fusion parts** (P5; every run starts from the solid and uses the same requirements unless the row varies them):
+
+| # | Run | Tool | Variation | Per part |
+|---|---|---|---|---|
+| 1 | Solid | both | reference c₀, λ₁,₀ (and stress factors) on each grid | from runs 2–4 |
+| 2 | Uniform shell | dshell | `search.mode = "uniform"` (A1) | 1 |
+| 3 | dshell | dshell | default lightweight | 1 |
+| 4 | cshell | cshell | default lightweight | 1 |
+| 5 | cshell, uniform thickness | cshell | `design.uniform_wall = true` | 1 |
+| 6 | cshell taper | cshell | `design.taper_mm` = 0, 1.5, 6 (default r_f = 3 mm in phase B) | 3 |
+| 7 | Sensitivity: dshell segmentation | dshell | the 2 main segmentation thresholds, each at ½× and 2× its default (chosen from `segment.py`) | 4 |
+| 8 | Sensitivity: cshell filter | cshell | `filter.radius_mm` phase B 2.0 and 4.5 (default 3.0; phase A scaled the same) | 2 |
+| 9 | Sensitivity: margin | cshell | `requirements.margin` = 0 and 0.05 (default 0.02) | 2 |
+| 10 | Sensitivity: continuation | cshell | (i) phase B only (no 0.8 mm phase); (ii) phase iteration caps doubled | 2 |
+
+In total: cshell 11 runs per part (33 GPU runs, ~45 min each by the PR #4 timings, about 25 GPU-h), and dshell 6 per part (18 CPU runs, ~1–1.5 h each [estimate]). They run as two throttled job arrays driven by run tables (`docs/lightweighting/runs_cshell.csv`, `runs_dshell.csv`: name, part, overrides). The study cap is 24: cshell array `%16`, dshell `%8`. Wall time is about 2–3 h for cshell and 3–4 h for dshell [estimate].
+
+**A4. Logging for every run.** cshell already writes `history.csv` (one row per iteration: objective, c/c\*, λ₁/λ\*, constraint values, timings, GPU/host peak memory). dshell gets an equivalent `history.csv`, one row per FE evaluation: stage, k, s, V/V₀, c/c\*, λ₁/λ\*, solver iterations, eigen iterations, seconds, peak RSS. After each array, `docs/lightweighting/scripts/collect_runs.py` gathers, per run: job ID, node, elapsed, CPU/GPU, MaxRSS (from `sacct`), peak GPU, and the decision and metrics from `summary.json`. It writes `docs/lightweighting/runs_summary.csv`. The report plots the convergence histories of every run.
+
+**A5. Changes to phases.** P2 (cshell) is joined by P2b, the A2 switches (developer subagent, branch `study/lwr-cshell-ablation`). P3 adds A1 and the dshell `history.csv`. P5 is the run matrix A3, followed by `collect_runs.py`.
+
+**Guard deviation (Claude, 2026-12-14, provisional).** Two runs of the unchanged code (`047a512`, weighted B3 guard) differ at about 1e-7 relative in J and 1e-10 in R_k: the GPU geometry chain uses atomics, which `fe.twogrid.deterministic` does not cover. So "bit-exact" cannot be met even by the old code against itself. The cshell guard is therefore rtol 1e-6 / atol 1e-9 on every non-timing history column, plus exact string columns and row count (`scripts/compare_guard.py`). The dshell (CPU) guard stays bit-exact.
