@@ -23,7 +23,8 @@ def test_defaults_dfam_off_and_requirements():
     assert M["t_min_mm"] == 1.2 and M["wall_bias_mm"] == 0.0 and M["outer_bias_mm"] == 0.0   # resolution floor
     assert M["void_min_mm"] == 0.8 and M["void_min_mm3"] == 0.5
     assert D["design"]["keep_out"] == [] and D["export"]["escape_holes"] is False
-    assert D["requirements"] == dict(margin=0.02, c_star_Nmm=None, lambda_star=None, lambda1_damping=0.5)
+    assert D["requirements"] == dict(margin=0.02, c_star_Nmm=None, lambda_star=None, lambda1_damping=0.5,
+                                     capacity="lambda1")
     assert D["material"]["yield_MPa"] == 36.6 and D["material"]["uts_MPa"] == 48.3
     assert config.floors(D) == (1.02, 1.02)
 
