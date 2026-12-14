@@ -148,3 +148,69 @@ def tessellate(shape, lin: float = 0.02, ang: float = 0.2):
 def submesh(V, T, F, face_ids):
     sel = np.isin(F, list(face_ids))
     return V, T[sel]
+
+
+def decimate(V: np.ndarray, F: np.ndarray, max_triangles: int):
+    """Edge-collapse decimation (libigl) to at most max_triangles; returns (V, F) unchanged if already small enough."""
+    if len(F) <= max_triangles:
+        return V, F
+    import igl
+    out = igl.decimate(np.ascontiguousarray(V, np.float64), np.ascontiguousarray(F, np.int64), int(max_triangles))
+    ok, U, G = out[0], out[1], out[2]
+    if not ok and len(G) == 0:
+        raise RuntimeError("igl.decimate failed")
+    return np.asarray(U), np.asarray(G)
+
+
+def mesh_to_step(stl_path: str, step_path: str, max_triangles: int = 200000) -> dict:
+    """Faceted STEP (one planar face per triangle, shared edges) of an STL, decimated to <= max_triangles (PLAN D7).
+
+    The B-rep is built directly on the triangulation (BRepBuilderAPI_MakeShapeOnMesh, OCCT >= 7.6); if that is
+    unavailable or gives no closed shell, the triangles are sewn (BRepBuilderAPI_Sewing). Abaqus and CAD tools can
+    mesh the result; for analysis-quality geometry use the STL."""
+    import trimesh
+    from OCP.gp import gp_Pnt
+    from OCP.Poly import Poly_Triangulation, Poly_Triangle
+    from OCP.STEPControl import STEPControl_Writer, STEPControl_AsIs
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+    from OCP.TopAbs import TopAbs_SHELL
+    m = trimesh.load(stl_path, process=True)
+    n_in = len(m.faces)
+    V, F = decimate(m.vertices, m.faces, max_triangles)
+    md = trimesh.Trimesh(V, F, process=True)
+    shape, method = None, None
+    try:
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeShapeOnMesh
+        tri = Poly_Triangulation(len(md.vertices), len(md.faces), False)
+        for i, p in enumerate(md.vertices, 1):
+            tri.SetNode(i, gp_Pnt(*map(float, p)))
+        for i, f in enumerate(md.faces, 1):
+            tri.SetTriangle(i, Poly_Triangle(int(f[0]) + 1, int(f[1]) + 1, int(f[2]) + 1))
+        mk = BRepBuilderAPI_MakeShapeOnMesh(tri)
+        mk.Build()
+        shape, method = mk.Shape(), "MakeShapeOnMesh"
+    except Exception:
+        shape = None
+    if shape is None or shape.IsNull():
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeFace
+        sew = BRepBuilderAPI_Sewing(1e-6)
+        for f in md.faces:
+            poly = BRepBuilderAPI_MakePolygon(*(gp_Pnt(*map(float, md.vertices[j])) for j in f), True)
+            sew.Add(BRepBuilderAPI_MakeFace(poly.Wire(), True).Face())
+        sew.Perform()
+        shape, method = sew.SewedShape(), "Sewing"
+    solid = False
+    ex = TopExp_Explorer(shape, TopAbs_SHELL)
+    if ex.More():
+        try:
+            ms = BRepBuilderAPI_MakeSolid(TopoDS.Shell_s(ex.Current()))
+            if ms.IsDone():
+                shape, solid = ms.Solid(), True
+        except Exception:
+            pass
+    w = STEPControl_Writer()
+    w.Transfer(shape, STEPControl_AsIs)
+    if w.Write(step_path) != IFSelect_RetDone:
+        raise RuntimeError(f"STEP write failed: {step_path}")
+    return dict(triangles_in=int(n_in), triangles_step=int(len(md.faces)), watertight=bool(md.is_watertight),
+                volume_mm3=float(md.volume), method=method, solid=solid)

@@ -121,6 +121,27 @@ def compute_summary(c: Ctx) -> dict:
     S["search"] = {"hollow designs analysed": len(c.evals),
                    "feasible in mass sweep": sum(1 for r in c.sweep if r.get("feasible") in (True, "True", 1.0)) - 1,
                    "objective": cfg.get("objective")}
+    lw = I.get("lightweight")
+    if lw:
+        rq = lw.get("requirements", {})
+        ro, rc = rq.get("optimisation_grid", {}), rq.get("check_grid", {})
+        S["requirements"] = {"c* mode": ro.get("c_mode"), "lambda* mode": ro.get("lambda_mode"), "margin m": rq.get("margin"),
+                             "kappa_b": rq.get("kappa_b"), "c* (opt grid) N mm": ro.get("c_star"),
+                             "lambda* (opt grid)": ro.get("lambda_star"), "c* (check grid) N mm": rc.get("c_star"),
+                             "lambda* (check grid)": rc.get("lambda_star")}
+        ref = lw.get("reference", {})
+        S["reference solid"] = {"c0 N mm": ref.get("c0"), "lambda1_0": ref.get("lam1_0"), "FE cell mm": ref.get("fe_mm"),
+                                "buckling converged": ref.get("buckling_converged"), "lambdas": ref.get("lams"),
+                                "mode 1 energy shares": ref.get("mode1_shares"), "yield factor": ref.get("yield_factor"),
+                                "strength factor": ref.get("strength_factor"), "check grid": (lw.get("check") or {}).get("reference")}
+        sel = lw.get("selected") or {}
+        S["lightweight result"] = {"accepted": lw.get("accepted"), "design k / wall s mm": [sel.get("k"), sel.get("s")],
+                                   "mass saving": sel.get("saving"), "c/c*": sel.get("c_ratio"), "lambda1/lambda*": sel.get("lam_ratio"),
+                                   "yield factor": sel.get("yield_factor"), "strength factor": sel.get("strength_factor"),
+                                   "uniform shell (k = 0)": lw.get("uniform_shell"),
+                                   "check attempts": (lw.get("check") or {}).get("attempts"),
+                                   "evaluations": lw.get("evaluations"), "STEP export": lw.get("step_export"),
+                                   "peak RSS GB": lw.get("peak_rss_GB")}
     S["grid"] = I.get("grid")
     S["timings s"] = I.get("timings")
     pv = I.get("provenance", {})
@@ -395,7 +416,41 @@ def fig_mass_sweep(c: Ctx):
     return fig
 
 
+def fig_search_lightweight(c: Ctx):
+    ev = [r for r in c.evals if r.get("grid") == "opt"]
+    if not ev:
+        return None
+    fig = new_figure(13, 6.5)
+    ax1, ax2 = fig.subplots(1, 2)
+    ks = sorted({int(r["k"]) for r in ev})
+    cmap = __import__("matplotlib").colormaps["viridis"]
+    for i, k in enumerate(ks):
+        rr = sorted([r for r in ev if int(r["k"]) == k], key=lambda r: r["s"])
+        col = cmap(i / max(len(ks) - 1, 1))
+        ax1.plot([r["s"] for r in rr], [r["V_ratio"] for r in rr], "-", color=col, lw=0.8)
+        for r in rr:
+            ok = r["feasible"] in (True, "True", 1.0)
+            ax1.plot(r["s"], r["V_ratio"], "o" if ok else "x", color=col, ms=6)
+        ax2.plot([r["s"] for r in rr], [r["c_ratio"] for r in rr], "o-", color=col, label=f"c/c*, k = {k}")
+        ax2.plot([r["s"] for r in rr], [r["lam_ratio"] for r in rr], "s--", color=col, label=f"lambda1/lambda*, k = {k}")
+    m = c.info["config"]["requirements"]["margin"]
+    ax2.axhline(1 / (1 + m), color=C_BAD, ls=":", lw=0.8)
+    ax2.axhline(1 + m, color=C_BAD, ls=":", lw=0.8)
+    ax2.axhline(1.0, color="k", lw=0.6)
+    ax1.set_xlabel("wall s [mm]"); ax1.set_ylabel("V / V0 (o feasible, x infeasible)")
+    ax2.set_xlabel("wall s [mm]"); ax2.set_ylabel("ratio to the requirement")
+    ax2.legend(fontsize=6, ncol=2)
+    dec = c.info.get("decision", {})
+    ax1.set_title(f"Lightweight search: best k = {dec.get('best_k')}, s = {dec.get('best_s')}; "
+                  f"{'accepted' if dec.get('accepted') else 'solid kept'}", fontsize=9)
+    ax2.set_title("Constraints: c/c* <= 1/(1+m), lambda1/lambda* >= 1+m (dotted)", fontsize=9)
+    fig.tight_layout()
+    return fig
+
+
 def fig_search(c: Ctx):
+    if c.info.get("lightweight") is not None:
+        return fig_search_lightweight(c)
     if not c.evals:
         return None
     o = c.info["config"]["objective"]
@@ -645,7 +700,7 @@ def sensitivity(c: Ctx, K_list=(0.5, 0.6, 0.7, 0.85, 1.0), sf_scale=(0.8, 0.9, 1
 
 
 def fig_sensitivity(c: Ctx):
-    if not c.evals or not c.info.get("baseline"):
+    if not c.evals or not c.info.get("baseline") or c.info.get("lightweight") is not None:
         return None
     K_list, sf_scale = (0.5, 0.6, 0.7, 0.85, 1.0), (0.8, 0.9, 1.0, 1.1, 1.2)
     rows = sensitivity(c, K_list, sf_scale)

@@ -26,8 +26,22 @@ def _parse_set(items):
 
 def cmd_run(a):
     from . import optimise
-    dec = optimise.run(a.config, _parse_set(a.set))
+    ov = _parse_set(a.set)
+    if a.out:                                    # exact run directory (e.g. one per array task)
+        out = os.path.abspath(a.out)
+        ov.update(output_dir=os.path.dirname(out), name=os.path.basename(out))
+    dec = optimise.run(a.config, ov)
     return 0 if dec is not None else 1
+
+
+def cmd_reference(a):
+    from .lightweight import reference
+    ov = _parse_set(a.set)
+    if a.out:
+        out = os.path.abspath(a.out)
+        ov.update(output_dir=os.path.dirname(out), name=os.path.basename(out))
+    reference(a.config, ov, a.fe_factors)
+    return 0
 
 
 def cmd_faces(a):
@@ -84,7 +98,14 @@ def main(argv=None):
     r = sub.add_parser("run", help="optimise a part described by a JSON config")
     r.add_argument("config")
     r.add_argument("--set", nargs="*", help="overrides, e.g. grid.sdf_mm=0.5 search.max_fe_evaluations=6")
+    r.add_argument("--out", help="run directory (sets output_dir and name; default <output_dir>/<name>)")
     r.set_defaults(func=cmd_run)
+    rf = sub.add_parser("reference", help="c0 and lambda1_0 of the solid on the optimisation and check grids")
+    rf.add_argument("config")
+    rf.add_argument("--set", nargs="*")
+    rf.add_argument("--out")
+    rf.add_argument("--fe-factors", type=int, nargs="*", help="FE cell = factor * sdf_mm (default: grid.fe_factor, check.fe_factor)")
+    rf.set_defaults(func=cmd_reference)
     f = sub.add_parser("faces", help="list the faces of a STEP file (to pick supports and loads)")
     f.add_argument("step")
     f.add_argument("--all", action="store_true", help="include BSpline faces")

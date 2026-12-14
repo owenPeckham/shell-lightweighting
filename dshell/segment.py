@@ -151,7 +151,7 @@ def segment(grid, V, T, tri_face, analytic_face_ids, forced_face_ids, cfg) -> Se
     # drop regions left with almost no volume (merge into neighbours)
     vols = ndimage.sum(inside, label, [r["id"] for r in regions]) * h ** 3
     total = inside.sum() * h ** 3
-    tiny = [r["id"] for r, v in zip(regions, vols) if v < 0.002 * total and r["kind"] != "mount"]
+    tiny = [r["id"] for r, v in zip(regions, vols) if v < float(seg_cfg.get("min_region_fraction", 0.002)) * total and r["kind"] != "mount"]
     if tiny:
         good = inside & ~np.isin(label, tiny)
         _, ind = ndimage.distance_transform_edt(~good, return_indices=True)

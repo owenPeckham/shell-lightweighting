@@ -1,0 +1,13 @@
+{
+  "_comment": "constant_mass regression guard (PLAN R5): old DfAM values pinned so the guard is independent of the new defaults",
+  "name": "B3_column_cm",
+  "step_file": "../../../examples/cshell/bench/B3_column.step",
+  "output_dir": "../../../runs_dshell/LWR_golden",
+  "supports": [{"type": "plane", "normal": [-1, 0, 0], "extreme": true}],
+  "loads": [{"faces": {"type": "plane", "normal": [1, 0, 0], "extreme": true}, "force_N": [-50.0, 0, 0]}],
+  "mounts": {"auto_analytic": false},
+  "manufacturing": {"t_min_mm": 1.5, "wall_bias_mm": 0.2, "void_min_mm3": 30.0, "escape_holes_per_void": 2},
+  "objective": {"type": "constant_mass"},
+  "search": {"max_fe_evaluations": 3},
+  "report": {"enabled": false}
+}

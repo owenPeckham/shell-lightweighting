@@ -1,0 +1,10 @@
+{
+  "_comment": "lightweight tiny case (PLAN §3.5): 80 mm, r = 5 mm rod, cantilever, 20 N transverse tip load; new defaults",
+  "name": "B2_slender_lw",
+  "step_file": "../../../examples/cshell/bench/B2_slender.step",
+  "output_dir": "../../../runs_dshell/LWR_P3",
+  "supports": [{"type": "plane", "normal": [-1, 0, 0], "extreme": true}],
+  "loads": [{"faces": {"type": "plane", "normal": [1, 0, 0], "extreme": true}, "force_N": [0, 0, -20.0]}],
+  "mounts": {"auto_analytic": false},
+  "search": {"max_fe_evaluations": 8}
+}
