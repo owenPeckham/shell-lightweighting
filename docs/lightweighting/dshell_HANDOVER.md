@@ -126,3 +126,14 @@ Output keys (for the report):
 - `history.csv` per-region rows add `n_hollow`, `s_min`, `s_median`, `s_max`, `walls` ("id:mm;..."), `lam_aggregate`,
   `adjoint_iterations`, `t_grad_s`.
 - Report page `plots/11a_walls_per_region.png` (regions coloured by wall + bar chart).
+
+Verification (coarse L-bracket, SDF 0.8 / FE 1.6 mm, k = 0, 15 hollow regions, random walls 1.5-2.5 mm; central FD at
+steps 1e-2/1e-3/1e-4 mm, best step per region; job 9395694, `tests/dshell/test_walls.py`):
+- sum_r w_r = 1 - theta to 1.2e-7; equal walls reproduce the shared design's volume.
+- dV/ds_r: worst 1.1e-4; d ln c/ds_r: worst 1.1e-4; d ln lambda1/ds_r (exact, incl. the adjoint K_sigma(u) term),
+  top-3 regions by |gradient| (0.50, 0.051, 0.0055): 6.3e-5, 1.1e-6, 2.8e-6; p-norm aggregate (forced, 6 modes, ARPACK
+  reference eigen-solve): worst 7.2e-5. Components ~1e-4 of the largest are not resolvable by FD (noise floor).
+- FD at 1e-2 mm is limited by cells crossing vf_min / the K_sigma mask (cell count changes), i.e. kinks, not the gradient.
+- AMG-PCG cannot reach fe.tol = 1e-12 (stalls at 800 iterations); the adjoint uses fe.tol (1e-8 in production).
+- Tiny runs (coarse L-bracket, budgets 6/8): per_region accepted, 2.45 % (SLSQP converged in 4 iterations, 8 FE evals),
+  shared runs end to end. Full L-bracket constant_mass guard vs pre-change golden: IDENTICAL (job 9397175, a123e57); suite 23/23 passed incl. the B3 guard (job 9397174). Matrix: array 9397173 @ a123e57.
