@@ -7,6 +7,9 @@
 # Submit on the login node from the checkout to run (e.g. a git-archive snapshot), throttle N (default 4):
 #   bash cshell/cluster/regen_modes.sh <runs_root> [N]        e.g. runs_cshell/LWR   (run dirs = <root>/*/* or <root>/*)
 # Each task: python -m cshell modes <run_dir>; python -m cshell report <run_dir>. Exit 4 = λ1 check failed (modes.json).
+# Distortion tag: export CSHELL_MODETAG_SEG=<dshell run dir root holding <Part>/arrays.npz> before submitting (passed
+# through --export=ALL); without it the former energy tag is used. A list file instead of <runs_root> (one run dir per
+# line) selects runs: bash cshell/cluster/regen_modes.sh <list.txt> [N].
 #SBATCH --job-name=cshell_regen_modes
 #SBATCH --gpus=1
 #SBATCH --mem=90G
@@ -16,7 +19,8 @@ if [ -z "${SLURM_ARRAY_TASK_ID:-}" ]; then
     root=${1:?usage: regen_modes.sh <runs_root> [throttle]}; N=${2:-4}
     mkdir -p logs
     list=$PWD/logs/regen_modes_$(date +%Y%m%d_%H%M%S).txt
-    find "$(readlink -f "$root")" -mindepth 2 -maxdepth 3 -name summary.json -printf '%h\n' | sort > "$list"
+    if [ -f "$root" ]; then cp "$root" "$list"
+    else find "$(readlink -f "$root")" -mindepth 2 -maxdepth 3 -name summary.json -printf '%h\n' | sort > "$list"; fi
     n=$(wc -l < "$list")
     [ "$n" -gt 0 ] || { echo "no run directories with summary.json under $root"; exit 1; }
     echo "$n run directories -> $list"
@@ -36,7 +40,7 @@ m, s = os.path.join(d, "modes.json"), os.path.join(d, "summary.json")
 try:
     ok = (os.path.getmtime(m) > os.path.getmtime(s) and os.path.exists(os.path.join(d, "modes.npz"))
           and json.load(open(m))["check"]["consistent"] is True
-          and json.load(open(m)).get("schema") == "cshell.modes/2")      # current tag rule
+          and json.load(open(m)).get("schema") == "cshell.modes/3")      # current tag rule
 except Exception:
     ok = False
 print(int(ok))

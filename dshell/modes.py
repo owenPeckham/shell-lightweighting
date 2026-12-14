@@ -7,12 +7,15 @@ For each design the static solve and the LOBPCG eigen-solve of dshell/buckling.p
 grid (the same model as the run: K_sigma excluded within buckling.exclude_bc_mm of clamps and below fill vf_min), and
 the first three positive modes (lambda_1 <= lambda_2 <= lambda_3) are kept.
 
-Tag (shared definition with the cshell report): with U_e = 1/2 phi_e^T K_e phi_e the modal strain energy of cell e,
-  - **local**  iff E_v > 0.5 and E_v >= 1.5 V_v, else **global**; E_v = share of sum U_e in cells within
-    3 * manufacturing.t_min_mm (3.6 mm) of an interior void surface (an enclosed cavity: void not connected to the
-    outside of the grid), V_v = share of the material volume (fill * h^3) in the same cells (the solid has no cavity,
-    V_v = 0: all its modes are global; a thin shell with V_v ~ 0.9 is local only if E_v >= 1.35);
+Tag (shared definition with the cshell report; dshell/modetag.py): cross-section distortion.
+  - **local** iff D > modetag.D_CRIT, else **global**; D = sum over regions R of e_R D_R, e_R = R's share of the modal
+    strain energy U_e = 1/2 phi_e^T K_e phi_e, D_R = share of R's modal displacement (sum fill |phi|^2 over its cells)
+    not explained by a rigid motion of each cross-section (struts: sections of one FE cell along the skeleton) or of
+    the whole region (joints, mounts). A strut bow moves sections rigidly (D ~ 0); wall buckling distorts them.
   - also **BC** if more than 50 % lies in cells within buckling.exclude_bc_mm (2 mm) of a clamped node.
+  - reported with each mode: D, the most energetic region (id, kind, energy share, D_R), and the former energy shares
+    E_v (share within 3 * manufacturing.t_min_mm of an interior void surface), V_v (material-volume share there) and
+    the former tag (tag_energy: local iff E_v > 0.5 and E_v >= 1.5 V_v), for comparison only.
 Distances are from FE cell centres: to the nearest cavity sample of the SDF grid (Euclidean distance transform, sdf_mm
 resolution, minimum over the FE cell's block) and to the nearest clamped FE node.
 
@@ -51,7 +54,7 @@ def classify(energy, near_void, near_clamp, volume=None, share: float = TAG_SHAR
     sb = float(e[np.asarray(near_clamp, bool)].sum() / tot)
     tag = "local" if (sv > share and sv >= ratio * vv) else "global"
     bc = bool(sb > share)
-    return dict(tag=tag, bc=bc, label=tag + (" + BC" if bc else ""), void_share=sv, void_volume_share=vv,
+    return dict(tag=tag, tag_energy=tag, bc=bc, label=tag + (" + BC" if bc else ""), void_share=sv, void_volume_share=vv,
                 void_ratio=float(sv / vv) if vv > 0 else (float("inf") if sv > 0 else None), bc_share=sb)
 
 
@@ -111,6 +114,10 @@ def mode_set(r, design, label, fe_k=None, warm=None, n_show=N_SHOW):
     if len(fx):
         d, _ = cKDTree(np.asarray(fx, float)).query(mesh.cell_centres, distance_upper_bound=b["exclude_bc_mm"] + 1e-9)
         near_clamp = np.isfinite(d)
+    from . import modetag
+    cell_region = r.grid.fe_cell_labels(r.seg.label_ext_c, mesh.cell_ijk, kf)
+    kinds = {int(g["id"]): g["kind"] for g in r.seg.regions}
+    groups = modetag.cell_groups(mesh.cell_centres, cell_region, kinds, r.seg.skel_pts, r.seg.skel_region, mesh.h)
     surf = surface_cells(mesh)
     arrays = {"pts": mesh.cell_centres[surf].astype(np.float32)}
     res = bk.get("residuals") or [bk.get("residual")]
@@ -119,6 +126,10 @@ def mode_set(r, design, label, fe_k=None, warm=None, n_show=N_SHOW):
         phi = phi_all[:, :, j]
         e = buckling.mode_energy(mesh, phi, mat["E_MPa"], mat["nu"])
         m = classify(e, near_void, near_clamp, mesh.vf)
+        dist = modetag.distortion(phi[mesh.conn].mean(1), e, mesh.vf, cell_region, groups, mesh.cell_centres, kinds)
+        m.update(tag=dist["tag"], label=dist["tag"] + (" + BC" if m["bc"] else ""), D=dist["D"],
+                 top_region=dist["top_region"], top_kind=dist["top_kind"], top_energy_share=dist["top_energy_share"],
+                 top_D=dist["top_D"], region_D=dist["regions"])
         m.update(j=i + 1, lam=float(1.0 / mu[j]), residual=float(res[j]) if j < len(res) and res[j] is not None else None)
         modes.append(m)
         amp = float(np.abs(phi).max()) or 1.0
@@ -149,9 +160,12 @@ def compute(r, final=None, refs=None, n_show=N_SHOW):
         designs.append(("final", final.get("role", "final"), lw.design(int(final["k"]), float(final["s"]),
                                                                        walls=final.get("walls"))))
     cfg = r.cfg
-    J = dict(definition=dict(local=f"E_v > {TAG_SHARE:g} and E_v >= {TAG_RATIO:g} V_v: E_v = share of modal strain energy "
-                                   "in cells within 3 t_min of an interior void surface (enclosed cavity), V_v = share "
-                                   "of material volume in the same cells",
+    from . import modetag
+    J = dict(definition=dict(local=f"D > {modetag.D_CRIT:g}: " + modetag.DEFINITION, D_crit=modetag.D_CRIT,
+                             schema=modetag.SCHEMA,
+                             energy_tag=f"former tag (tag_energy): E_v > {TAG_SHARE:g} and E_v >= {TAG_RATIO:g} V_v, "
+                                        "E_v = share of modal strain energy in cells within 3 t_min of an interior void "
+                                        "surface, V_v = share of material volume in the same cells",
                              ratio=TAG_RATIO,
                              BC=f"> {100 * TAG_SHARE:.0f} % within exclude_bc_mm of a clamped node",
                              local_radius_mm=3.0 * float(cfg["manufacturing"]["t_min_mm"]),
@@ -172,7 +186,7 @@ def compute(r, final=None, refs=None, n_show=N_SHOW):
             js["consistent"] = bool(js["lam1_rel_diff"] <= LAM_RTOL)
             ok &= js["consistent"]
         r.log(f"  modes {key}: lambda = {[round(m['lam'], 5) for m in js['modes']]}, tags "
-              f"{[m['label'] for m in js['modes']]}" + (f"; lambda1 recorded {ref:.6g}, rel diff "
+              f"{[m['label'] for m in js['modes']]}, D {[round(m['D'], 3) for m in js['modes']]}" + (f"; lambda1 recorded {ref:.6g}, rel diff "
                                                          f"{js['lam1_rel_diff']:.1e}" if 'lam1_rel_diff' in js else ""))
         J["designs"][key] = js
         A.update({f"{key}_{k}": v for k, v in arr.items()})

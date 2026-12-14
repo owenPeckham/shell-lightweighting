@@ -169,3 +169,18 @@ def test_cli_modes_and_report(lw_final):
     assert len(re.findall(rb"/Type\s*/Page\b", open(pdf, "rb").read())) == 12
     log = out / "plots" / "report_log.txt"
     assert not log.exists() or "06b" not in log.read_text()
+
+
+def test_elem_mean_and_distortion_setup_fallback():
+    """Element mean of a linear nodal field = the field at the element centre; no segmentation -> None (energy tag)."""
+    ns = (4, 3, 5)
+    ijk = np.stack(np.unravel_index(np.arange(int(np.prod(ns))), ns), 1).astype(float)
+    nd = np.arange(int(np.prod(ns)))
+    phi = np.stack([ijk[:, 0] + 2 * ijk[:, 2], -ijk[:, 1], 0.5 * ijk[:, 0]], 1)
+    es = tuple(n - 1 for n in ns)
+    ed = np.arange(int(np.prod(es)))
+    c = np.stack(np.unravel_index(ed, es), 1) + 0.5
+    want = np.stack([c[:, 0] + 2 * c[:, 2], -c[:, 1], 0.5 * c[:, 0]], 1)
+    assert np.allclose(modes.elem_mean(phi, nd, ns, ed), want)
+    os.environ.pop(modes.SEG_ENV, None)
+    assert modes.distortion_setup(None, "X", c, 1.0, log=lambda m: None) is None
