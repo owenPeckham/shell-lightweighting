@@ -1,0 +1,164 @@
+# PLAN: lightweighting at the thesis requirements (dshell + cshell)
+
+**Status:** draft, 2026-12-14 (awaiting Owen) · **Branch:** `study/lightweight-requirements` from `origin/worktree-cshell-lightweight` @ `047a512` (draft PR #4 is not merged; `main` is never pushed to) · **Machine:** Isambard-AI (`isambard-ai` skill, `check_env.sh` OK on login41)
+**Autonomy:** full after approval (stop only on the study-protocol stop conditions and §8) · **Priority:** time to completion
+**Brief:** `docs/PROMPT_isambard_lightweighting.md` · Study docs: `docs/lightweighting/` (this file, `STATUS.md`, report)
+
+## 0. Facts the plan rests on
+
+| Fact | Where | Consequence |
+|---|---|---|
+| dshell's deps (build123d 0.13, cadquery-ocp 8.0.1.1, skan, pyamg, libigl, trimesh) are already in the aarch64 cshell conda env | `envs/cshell` (pip list, 2026-12-14) | No new env or container. dshell jobs source `cshell/cluster/env.sh`. Still to confirm: `test_basic.py` passes there (P0). |
+| dshell FE: voxel hex8 with incompatible modes, h_FE = `sdf_mm`·`fe_factor` = 0.8 mm; scipy CSR; pyamg-SA-preconditioned CG with rigid-body near-null space; clamps by removing DOFs; centre stresses per cell | `dshell/fe.py:72,140-219` | Kg can reuse the chunked CSR assembly and centre stresses. Free-DOF masking is duplicated in `optimise._solve_multi`, so factor it out once. |
+| dshell design: the first k regions of the R-ranked list (plus mounts) are solid and the rest hollow, with one common wall s. Constant mass comes from `brentq` on s (`field.solve_offset_active`). `mass_sweep.csv` is geometry only. There is 1 FE solve per candidate and a budget of 10. | `dshell/optimise.py:104-146,258-353`, `field.py:85,96-105` | Lightweight mode keeps the family (k) and frees s, so the mass is V(k, s) from geometry. |
+| dshell capacity: λ = min(λ_s strength quantile, λ_E Euler struts with K_eff, λ_L local plate/cylinder). No eigen-analysis. | `dshell/mechanics.py:84-183` | Add a global λ₁. The heuristics stay as diagnostics only. |
+| cshell lightweight (branch): min V/V₀ s.t. ln K/K₀ ≥ ln 1.02 and ln P/P₀ ≥ ln 1.02. MMA with f₀ in constraint units. Mass restoration is off. Acceptance is K/K₀ ≥ 1 and P/P₀ ≥ 1 on the optimisation and ½h_e-shifted grids, plus J > 0 and a mass-matched watertight export. It is already the default type. | `cshell/optimise.py:356-368,454-460,681,1069-1100`, `finalise.py:181-196`, `config.py:58-68` | The structure stays. P is swapped for λ₁, and c\*/λ\* can be absolute. |
+| cshell buckling: block Krylov, 6 modes kept, positive modes only, p-norm μ̃ = (Σμⱼ⁸)^{1/8} ≥ μ₁ with one adjoint. The per-mode dμⱼ is computed but not returned. Kσ is excluded within 2 mm of clamps. Knock-down κ_b = 0.85. | `cshell/fe_sparse.py:540-625`, THEORY §4.4(c) | A plain μ̃ constraint is conservative by up to 6^{1/8} = 1.25 on λ₁ when the modes cluster. See D3. |
+| cshell grids: phase A h_e 0.8 mm, phase B 0.4 mm (finest analysis grid). Export at 0.2 mm. | `cshell/config.py:39` | A 2–3 element resolution floor is 0.8–1.2 mm. |
+| Branch results (P-based): mass saving Cantilever 2.4 %, L-bracket 3.9 %, MBB 14.9 %. 29–38 min per part on one GH200, ≤ 25.5 GiB GPU, ≤ 5.7 GiB host. | `examples/cshell/runs_lightweight/` | Sizes the cshell jobs (~1 h request). |
+| dshell cost (x86 desktop, 0.8 mm FE): 15–23 min per part, 10 solves of 30–70 s at 0.3–0.65 M DOF, 2.4–4.5 GB | `dshell/README.md` | A 0.4 mm FE grid would have ~8× the DOF (2.5–5 M). Its cost is measured in P0 before it is used (D2). |
+
+## 1. Goal and questions
+
+Make dshell and cshell solve the same Chapter 5 problem with the same defaults:
+
+> min mass s.t. c ≤ c\*, λ₁ ≥ λ\*, with mounts preserved, the stay-solid rule, and no strength constraint (stress is reported only).
+
+Then run both on the three solid Fusion parts.
+
+- Q1: How much mass does each tool save at c ≤ c₀ and λ₁ ≥ λ₁,₀? H: cshell ≥ dshell on every part, because it has more design freedom.
+- Q2: Does dropping the strength constraint and the DfAM limits change the savings of the P-based branch (2.4 / 3.9 / 14.9 %)? H: L-bracket gains most, because it was strength-governed.
+- Q3: Do the tools' solid c₀ and λ₁,₀ agree with each other (both voxel q1_im, same clamps)? H: within 5 % at matched resolution. The Abaqus values differ by BC; this is explained, not tuned.
+
+## 2. Requirements
+
+| # | Requirement | Consequence |
+|---|---|---|
+| R1 | Both tools: constraints c/c\* ≤ 1/(1+m) and λ₁/λ\* ≥ 1+m, with m = 0.02 (`requirements.margin`) | Shared config block `requirements` in both `config.py` |
+| R2 | c\*, λ\* default **relative**: the tool's own analysis of the starting solid on the same grid. Absolute `requirements.c_star_Nmm` and `requirements.lambda_star` are also accepted. `summary.json` and the report record which was used and the values. | For relative mode, each grid (phase A/B, shifted, check) uses its own solid reference. Absolute values are fixed. |
+| R3 | Acceptance: c ≤ c\* and λ₁ ≥ λ\* with m = 0 on both grids, plus a positive mass saving (cshell also needs a mass-matched watertight export). Otherwise the solid is returned with the reason. | The existing `decide()` (cshell) and decision block (dshell) are rewritten for this. |
+| R4 | No strength constraint. Report the yield factor σ_y/σ̄ and strength factor σ_UTS/σ̄. | σ̄ = the calibrated stress measure (cshell p-norm; dshell 0.995 quantile). New material keys (D5). |
+| R5 | dshell: `objective.type = "lightweight"` is the default. `"constant_mass"` is unchanged. | Regression guard: bit-exact on a fixed tiny case |
+| R6 | dshell global linear buckling λ₁. Verified on an Euler column, a plate, and cshell's λ₁ on the solids. | New `dshell/buckling.py` |
+| R7 | cshell: P is replaced by λ₁ in lightweight mode. The `"weighted"` mode still works. | Regression guard on a weighted tiny case |
+| R8 | DfAM off by default in both tools: no escape holes, wall bias 0, no keep-outs, no MJF v_min beyond numerics. The minimum wall becomes a resolution floor. Every feature stays behind its key, with its old value documented. | `config.py` ×2, READMEs, THEORY/STATUS |
+| R9 | Start from `examples/parts/Solid {Cantilever,L-bracket,MBB}.step` with their existing load/support configs (P₀ = 200 N) | Configs unchanged except where overrides are needed |
+| R10 | Code is machine-independent: resources detected at run time, paths from config/CLI/env, still runs on x86_64. Slurm stays only in thin wrappers. | New `dshell/cluster/` wrappers, beside `cshell/cluster/` |
+| R11 | Export the final designs as STL and STEP | D7 |
+
+**Out of scope:** the Abaqus re-analysis; DfAM studies (Chapter 8); multi-load cases; merging PR #4.
+
+## 3. Method
+
+### 3.1 Shared definitions
+- c = fᵀu (N·mm). λ₁ = the lowest positive eigenvalue of (K + λ K_σ(u)) φ = 0, in both tools with **κ_b = 1** in the constraint (D4). K_σ is built from the linear stress state of the same load case. K_σ is excluded within `exclude_bc_mm` = 2 mm of clamped nodes and in cells with fill below 0.1. This is cshell's existing rule, applied in dshell too, so both tools solve the same model (D8).
+- g_c = ln(c/c\*) + ln(1+m) ≤ 0 and g_λ = ln(1+m) − ln(λ₁/λ\*) ≤ 0. The objective is V/V₀ (mass ∝ volume, one material).
+- Resolution floor (minimum wall) t_floor = 3 × 0.4 mm = **1.2 mm** in both tools (D1). Minimum void v_min = 2 × h_e,fine = 0.8 mm (numerics only: the cshell sliver penalty and export opening, and dshell void clean-up). Sealed voids smaller than 2 cells, (0.8 mm)³, are filled.
+
+### 3.2 dshell buckling (`dshell/buckling.py`)
+- **K_σ:** per cell, K_σ,e = Σ_gp Gᵀ (σ_e ⊗ I₃) G |J| w, with 2×2×2 Gauss on the compatible trilinear shape functions, σ_e the homogenised centre stress (material stress × fill), and no incompatible-mode contribution. Assembled with the same chunked CSR path as `fe.assemble`, on free DOFs only.
+- **Eigenproblem:** largest μ = 1/λ of (−K_σ) φ = μ K φ by **LOBPCG** (scipy), with B = K (SPD), the pyamg SA hierarchy from the static solve as preconditioner, a block of 6, tol 10⁻⁶, and warm start from the solid's modes. λ₁ = 1/μ_max over μ > 0. A non-converged result is logged and retried with a bigger block and more iterations. It is never accepted silently. For small test problems, shift-invert `eigsh` with a sparse LU is the reference.
+- **Mode check:** report the modal strain-energy share in struts, joints and mounts, and flag modes with more than 50 % energy within 2 mm of a BC.
+- **Verification:**
+  - a clamped-free Euler column, P_cr = π²EI/4L², at 3 resolutions, error ≤ 3 % at the finest and decreasing;
+  - a simply supported square plate in uniaxial compression (k = 4, BCs on DOF sets in the test, b/t = 20, 3–4 elements through t), ≤ 5 %;
+  - λ₁,₀ of the three solids against cshell's λ₁ (κ_b = 1) at 0.4 mm, target ≤ 5 %; any gap is explained by the element and BC-node differences.
+
+### 3.3 dshell lightweight search (`objective.type = "lightweight"`)
+Design = (k, s): k is the number of R-ranked regions kept solid (k = 0 is a mounts-solid uniform shell), and s ≥ t_floor is the common wall. V(k, s) is geometry only (milliseconds, the `mass_sweep` machinery), decreasing in s and increasing in k.
+1. **Reference:** FE plus buckling of the solid gives c₀ and λ₁,₀ (or the absolute c\*, λ\*). 1 evaluation.
+2. **Screen:** n_screen (default 4) k values spaced over the feasible family, always including k = 0. Each is evaluated at s_lo = t_floor and s_hi (the wall giving 50 % of the solid's hollowable mass saving, from geometry). Fitting ln c and ln λ₁ linearly in ln s gives a predicted s\*(k) and V\*(k). 8 evaluations.
+3. **Refine:** for the 2 k values with the lowest predicted V\*, run a safeguarded secant/bisection on s for the binding constraint until the bracket is ≤ 0.05 mm or the mass gap is ≤ 0.2 % of V₀. About 4 evaluations each.
+4. **Check:** re-analyse the best feasible design and the solid on the check grid (D2) with m = 0. If it fails, step s up within the bracket and re-check, up to 2 times. Then apply the stay-solid rule.
+
+Budget `search.max_fe_evaluations` = 20, and each evaluation is one static solve plus one buckling solve. `search.n_screen` and `search.n_refine` are config keys, and the budget is logged per stage. The k = 0 branch is also the **uniform-shell reference** at the same requirements, reported even when it does not win. One common wall is kept (per-class walls are listed as future work).
+
+### 3.4 cshell retarget
+- Lightweight constraints become `floor_K` (as now, with c\* relative or absolute) and a new `floor_L` on λ₁. `floor_P` and the strength terms leave the lightweight constraint set; `sig_ratio` and the factors stay reported.
+- **λ₁ constraint (D3):** p-norm aggregate with **adaptive normalisation**: λ̂₁ = 1/(γ μ̃), where γ = μ_max/μ̃ is taken from the previous iterate and held fixed in the gradient, as in the stress normalisation (THEORY §4.4(b)). λ̂₁ → λ₁ as the design settles. Acceptance always uses the exact λ₁. dμ̃ already exists, so no new adjoint is needed.
+- `"weighted"` and `"compliance"` modes are unchanged, guarded by a bit-exact tiny run.
+- DfAM defaults: wall_bias 0, outer_bias 0 (already 0), keep_out [] (already), escape holes off (already), t_min 1.5 → 1.2, void_min 3.0 → 0.8 mm, void_min_mm3 30 → 0.5 mm³ (≈ 2³ cells at 0.4 mm). Closure skirt and taper are smoothing numerics and are kept.
+
+### 3.5 Tests
+- **dshell:**
+  - buckling: Euler, plate, an eigen-residual check, and symmetry of K_σ;
+  - K_σ against a finite difference of the tangent stiffness on 2 cells;
+  - lightweight tiny case (a 30 mm tube cantilever, 0.8 mm FE, under 5 min);
+  - `constant_mass` bit-exact against the pre-change output on that case;
+  - `test_basic.py` still passes.
+- **cshell:**
+  - central-difference directional checks (smooth direction, `eig_tol` 10⁻⁸) of g_λ (γ fixed) and g_c, both relative and absolute, to < 10⁻³ relative;
+  - lightweight tiny case end to end;
+  - weighted mode bit-exact on a tiny case against `047a512`;
+  - full `pytest tests/cshell`, CPU and GPU.
+
+## 4. Validation
+
+| Check | Method | Pass | Req |
+|---|---|---|---|
+| Regression guard (dshell constant_mass, cshell weighted) | tiny cases vs outputs from `047a512` / `main`, same machine | bit-exact | R5, R7 |
+| dshell λ₁ analytic | Euler column, SS plate | ≤ 3 %, ≤ 5 %, converging | R6 |
+| dshell vs cshell λ₁,₀, c₀ on solids | 0.4 mm, κ_b = 1 | ≤ 5 % (or explained) | R6, Q3 |
+| cshell gradients | FD directional | < 10⁻³ | R1 |
+| Acceptance | both grids, m = 0 | c ≤ c\*, λ₁ ≥ λ\*, saving > 0 | R3 |
+| Abaqus comparison | table of c₀ and λ₁,₀ vs 159.76/844.57/63.05 N·mm and 3.19/10.32/12.12 | report only | — |
+
+## 5. Phases and gates
+
+| Phase | Work | Gate | You review |
+|---|---|---|---|
+| P0 | Pilots (CPU job): `test_basic.py` on aarch64; a dshell constant-mass run of the L-bracket timed at FE 0.8 and 0.4 mm (static + memory); capture regression goldens (dshell tiny, cshell weighted tiny) | tests pass, timings in STATUS | no |
+| P1 | dshell `buckling.py` + tests; λ₁,₀ of the 3 solids (developer subagent, worktree in `/projects`) | Euler/plate pass; λ₁,₀ recorded | no |
+| P2 (‖ P1) | cshell retarget (§3.4), requirements block, stress factors, DfAM defaults + FD tests + tiny case (main thread) | gradients < 10⁻³, suites pass, weighted bit-exact | no |
+| P3 | dshell lightweight search, requirements block, stress factors, DfAM defaults, `dshell/cluster/` wrapper; tiny case | tiny case accepts a saving or stays solid with a reason; constant_mass bit-exact | no |
+| P4 | Cross-check of solids: dshell vs cshell c₀, λ₁,₀; Abaqus table | ≤ 5 % or explained | no |
+| P5 | Production: 3 cshell GPU jobs + 3 dshell CPU jobs (one per part), snapshot runs | all finish; acceptance evaluated | no |
+| P6 | STL/STEP export, `webapp-reporting` report `docs/lightweighting/report.html`, READMEs, THEORY/STATUS, FUTURE_WORK, close-out | report complete | **yes** (end) |
+
+## 6. Compute budget
+
+- Slot cap 8: P0 ≤ 2; P1–P3 test jobs ≤ 3; P5 = 6 (3 GPU + 3 CPU).
+- cshell: `--gpus=1`, ~1 h each (branch runs 29–38 min, +30 %) → about 3 GPU-h for production, plus about 1 GPU-h of tests.
+- dshell: CPU socket shape (`--cpus-per-task=72`, `--mem` from P0 + 30 %). Estimate: 21 evaluations × (static + LOBPCG ≈ 2–4 min at 0.8 mm) ≈ 1–1.5 h per part, plus the 0.4 mm check (≈ 20–40 min, measured in P0). That is about 6 socket-h in total [estimate].
+- Bulk outputs go to `/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/runs_{cshell,dshell}/LWR_*`, symlinked as `runs_cshell/` (existing) and `runs_dshell/` (new). Small results are committed under `examples/{cshell,dshell}/runs_lwreq/<part>/`.
+
+## 7. Decisions (for Owen)
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| D1 | Resolution floor (minimum wall) for both tools | (a) 1.2 mm = 3 × 0.4 mm; (b) 0.8 mm = 2 elements | **(a)**: 2 q1_im elements are marginal for local shell buckling. (b) saves more mass but rests more on under-resolved walls. |
+| D2 | dshell grids | (a) optimise at FE 0.8 mm, check at 0.4 mm; (b) optimise at 0.4 mm, check at ~0.27 mm | **(a)** if the P0 0.4 mm check costs ≤ 1 h per part. 0.4 mm is then the "finest analysis grid" in both tools. |
+| D3 | cshell λ₁ constraint form | (a) p-norm with adaptive normalisation (≈ λ₁, smooth); (b) plain p-norm (conservative up to 25 %); (c) mode-1 sensitivity only (non-smooth at crossings) | **(a)** |
+| D4 | Knock-down κ_b in the λ constraint | (a) κ_b = 1 (raw λ₁, comparable with Abaqus λ₁); (b) 0.85 | **(a)**. It cancels in relative mode anyway and matters only for absolute λ\*. κ_b stays a reported key. |
+| D5 | PA11 σ_y and σ_UTS for the reported factors | Your thesis values? Placeholder: σ_UTS = 52 MPa (HP PA11 datasheet), σ_y = 36.6 MPa (existing calibrated strength) | **Need your values** |
+| D6 | dshell search | §3.3 (screen 4 k × 2 walls, refine 2 by secant, budget 20) vs exhaustive k with bisection (~60 evaluations) | **§3.3** |
+| D7 | STEP export | (a) STL full-res + faceted STEP of a decimated mesh (≤ 200 k triangles, OCP sewing); (b) STL only | **(a)**. Abaqus can mesh either. |
+| D8 | K_σ excluded within 2 mm of clamps in dshell too | yes (matches cshell) / no | **yes** |
+
+## 8. Risks and stop conditions
+
+- LOBPCG at 2–5 M DOF on CPU could be slow. Mitigation: AMG preconditioner, warm start, and optimising at 0.8 mm. **Stop** if the dshell 0.4 mm check exceeds 3 h or 200 GB per part.
+- Mode switching or clustering in cshell can make γ oscillate. Mitigation: γ is frozen per iteration and damped (geometric mean with the previous value). Fallback: plain p-norm (D3 b) with a note.
+- c₀ and λ₁,₀ depend on the grid. Relative references are re-evaluated per grid by design (R2), and absolute mode is unaffected.
+- Thin walls at 1.2 mm on 0.8 mm dshell cells are only partly resolved. The 0.4 mm check grid with m = 0 is the guard.
+- **Stop** if: the Euler/plate checks fail at converged resolution; cshell FD > 10⁻³ after a root-cause fix; a guard is not bit-exact; or a production job needs more than its slot or time budget.
+
+## 9. Where each change lands
+
+| File | Change |
+|---|---|
+| `dshell/buckling.py` (new) | K_σ assembly, LOBPCG/eigsh λ₁, mode diagnostics |
+| `dshell/fe.py` | factor out free-DOF reduction; expose K_ff, AMG hierarchy |
+| `dshell/optimise.py`, `mechanics.py`, `report.py`, `config.py`, `cli.py` | lightweight search, requirements, stress factors, DfAM defaults, STEP export |
+| `dshell/cluster/{env.sh,run.sh,cpu_test.sh}` (new) | thin Slurm wrappers (CPU socket, `--mem` set) |
+| `cshell/config.py`, `optimise.py`, `objective.py`, `fe_sparse.py`, `finalise.py`, `report.py`, `export.py` | λ₁ constraint, requirements block, factors, DfAM defaults, STEP |
+| `tests/dshell/test_buckling.py`, `test_lightweight.py`; `tests/cshell/test_lwreq.py` | tests of §3.5 |
+| `examples/dshell/*.json`, `examples/cshell/*.json` | unchanged unless overrides are needed |
+| `dshell/README.md`, `cshell/README.md`, `docs/cshell/THEORY_continuous.md` (§§4.4, 5, 8.3), `docs/cshell/STATUS.md`, `INDEX.md` | defaults and their rationale, the old DfAM values, new modes |
+
+## 10. Deliverables and close-out
+
+- Report `docs/lightweighting/report.html` (`webapp-reporting`), indexed in `INDEX.md`. For each part and tool it gives: mass saving; c/c\* and λ₁/λ\* on both grids; accepted or solid kept (with reason); hollow regions or the wall-thickness distribution; yield and strength factors; run time and resources; the solid and uniform-shell references; the Abaqus comparison.
+- `FUTURE_WORK.md` and the STATUS close-out.
+- The study branch is pushed. Merging (PR #4 first, then this branch) is your call.
+- Cleanup after your OK: the dshell worktree in `/projects` and the pilot outputs.
