@@ -15,6 +15,7 @@
 - Slot cap raised to **36** (Owen, 2026-12-14 10:45 UTC): dshell agent 12, cshell-ablation agent 4, main 20.
 - D-A2 (Claude, 2026-12-14 11:50, provisional): `design.uniform_wall` with d = 0 is infeasible by physics (inward-only removal always raises c; runs uniformwall Cantilever/L-bracket returned the solid). Redefined as two scalars, uniform outward offset d_u and inner a_u (wall d + a uniform; dshell's uniform shell d = s, a = 0 is a special case). Ablation agent resumed; runs `uniformwall2`.
 - margin0 runs rejected on all parts (opt c/c* 1.000, shifted 1.001): evidence for m = 0.02.
+- Owen's second additions B1–B4 (PLAN §12), 2026-12-14 ~11:55.
 - Guard tolerance rtol 1e-6 for cshell (Claude, 2026-12-14, provisional): old code not bit-reproducible.
 
 ## Gates and code state
@@ -37,6 +38,8 @@
 | 9381768 (array 1-3%3) | bf5104f | cshell default lightweight, 3 parts → `runs_cshell/LWR/default/<Part>` | 2026-12-14 | watch_jobs → check, launch sensitivity rows |
 | 9382491 (array 4-21%18) | bf5104f | cshell sensitivity: margin 0/0.05, filter 2.0/4.5, schedule B-only, caps ×2 (rows of `runs_cshell.csv`) | 2026-12-14 | watch_jobs → collect |
 | 9385748 (array 1-18%18) | 3bbe905 | dshell: default, uniform, joint_k 0.8/3.2, min_region_fraction 0.001/0.004 × 3 parts → `runs_dshell/LWR/<name>/<Part>` | 2026-12-14 11:43 | watcher → collect |
+| 9385969 (array 34-39%6) | 1a44348 | cshell B4: Pmode_dfamoff, dfamon × 3 parts | 2026-12-14 11:58 | watcher → collect |
+| agents | — | B1/B2 cshell report (`study/lwr-cshell-report`), B1/B2 dshell report (`study/lwr-dshell-report`), B3 region map (analyst, `docs/lightweighting/region_map/`), uniformwall2 (ablation agent) | 2026-12-14 12:00 | completion → merge |
 | 9384215 (array 22-33%12) | 642b66b (ablation branch) | cshell ablation rows: uniform wall; taper 0 / 1.5 / 6 mm | 2026-12-14 11:15 | watcher → collect |
 | 9381028 / 9381041 | 047a512 | baseline CPU/GPU suites | 2026-12-14 | for comparison with 9381222 |
 
