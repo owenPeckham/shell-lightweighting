@@ -8,9 +8,13 @@ Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WOR
 ## Next (resume here)
 1. S1 mesh array of the solids (20877380) → check `runs/*/…_mesh.json` (S0/S1 gates), then S2 pilot (solid L-bracket +
    MBB, 8 and 12 cores) → size S3.
-2. Watch GitHub for Isambard's push of the designs (`scripts/watch_origin.sh`, background, 20 min); when it lands, add
-   the designs to `scripts/designs.tsv` (`designs/<tool>/<run>/<Part>/`, SHA-256 recorded) and run S0 → S4.
-3. S4 solid vs thesis gate (5 %), mesh convergence (2 %), then S6 Riks for solid + cshell.
+2. Designs (transfer 1) are in `designs/t1/` (copied from `bundle/` while TRANSFER_DONE existed; manifest re-checked
+   34/34 OK; unpacked SHA-256 in `designs/t1/SHA256_unpacked.txt`). S0 array 20877468 (10 surfaces) → then S1 meshes
+   for solidstl, cshell-default, cshell-uniformwall2 (dfamon rows commented out in designs.tsv until the rest pass).
+3. dshell re-upload: `scripts/check_bundle.sh` every 20 min (one background wait per check) for `transfer=2` with a
+   non-zero dshell_rw2_default count; then re-run `sha256sum -c MANIFEST.sha256`, copy to `designs/t2/`, add the
+   dshell L-bracket/MBB rows to S0–S6. **Stop watching at 2026-12-15T04:22Z** (6 h, Owen) and note it here.
+4. S4 solid vs thesis gate (5 %), mesh convergence (2 %), then S6 Riks for solid + cshell.
 
 Resume: `cd` to the worktree, read this file, `scripts/driver.sh <mesh|abq|post>` resubmits only what lacks its
 marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
@@ -30,7 +34,11 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   (`examples/parts/Solid *.step`, tessellated by gmsh/OCC at ≤ 0.4 mm); the tools' `original.stl` is added as a
   second solid when it arrives (measures the export effect).
 - D5 (Claude, provisional): the S2 pilot uses the solids (the brief's L-bracket cshell design is not on BluePebble yet).
-- Transfer (Owen, 2026-12-14): Isambard pushes the designs to GitHub when its current work finishes; this session
+- Transfer 1 (Owen, 2026-12-14 22:19): bundle at `$WORK/shell-lightweighting/abaqus/bundle` (TRANSFER.md on the study
+  branch): solid (STEP + dshell 0.02 mm `original_tessellated.stl`), cshell_default ×3, uniform_shell L-bracket,
+  cshell_dfamon ×3. The bundle STEPs are byte-identical to examples/parts. Solid rows: `solid_*` (STEP, D4) and
+  `solidstl_*` (bundle tessellation; volume ref = summary mass.solid_g / ρ).
+- (superseded) Transfer (Owen, 2026-12-14): Isambard pushes the designs to GitHub when its current work finishes; this session
   pulls regularly and analyses what it pushes (incl. anything else Isambard processed, e.g. dshell watertight export).
 
 ## Results
@@ -41,7 +49,9 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
 | S1 mesh, 6 solid rows (2 scales) | 20877380 | eff4fff | background watcher → S1 check, S2 pilot |
-| GitHub watcher (all origin refs, 20 min) | bg shell | – | Isambard push → S0 of designs |
+| GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
+| S0 bundle surfaces (10) | 20877468 | 02ec799 | bg watcher → S0 table, add S1 rows |
+| bundle re-upload check (dshell) | bg shell, every 20 min until 04:22Z | – | transfer=2 → verify, S0–S6 dshell |
 
 ## Licences and slots
 Abaqus tokens held 0 (2026-12-14 22:xx). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 / 24 slots.
