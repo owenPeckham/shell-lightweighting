@@ -205,3 +205,17 @@ In total: cshell 11 runs per part (33 GPU runs, ~45 min each by the PR #4 timing
 - **B2. Summary and capacity pages show c/c\* and λ₁/λ\*,** with c\*, λ\*, the reference mode and the margin. Strength appears only as the reported yield and strength factors. dshell's heuristic capacities stay as a labelled diagnostic.
 - **B3. cshell fields mapped onto the dshell segmentation.** Per region: hollow area fraction and mean, median and minimum wall, for every cshell design. Output `docs/lightweighting/region_map/` (script, CSV, one figure).
 - **B4. Two extra cshell runs per part:** `Pmode_dfamoff` (`requirements.capacity = "P"`: PR #4's P/P₀ ≥ 1+m in place of λ₁, DfAM off) and `dfamon` (c\*/λ\*, with the printability DfAM values: t_min 1.5, wall bias 0.2, v_min 3.0 mm and 30 mm³, escape holes on). Run-table rows 34–39, array 9385969 @ 1a44348. dshell has no P mode, so B4 is cshell only (Claude, provisional).
+
+## 13. Additions (Owen, 2026-12-14, third set; approved 2026-12-14)
+
+Items (2)–(5) of this set repeat §12 B1–B4, which are already done or under way: nothing is cancelled. New items:
+
+- **C1. dshell per-region walls (new default `search.walls = "per_region"`; `"shared"` keeps the single wall).** For each region set k from the screen (best 2), each hollow region r gets its own wall s_r ∈ [t_floor = 1.2 mm, s_max]. Smooth partial-volume cells: fill fraction from a linear ramp of ψ across the cell (replacing the step-wise subcell average). Exact sensitivities:
+  - ∂V/∂s_r: geometric;
+  - ∂c/∂s_r = −Σ_e (∂vf_e/∂s_r) u_eᵀK⁰_e u_e;
+  - ∂λ₁/∂s_r: from the mode, including the stress-redistribution term through one adjoint static solve per iteration (Owen: exact).
+
+  Optimiser: SLSQP (min V s.t. c/c\* ≤ 1/(1+m), λ₁/λ\* ≥ 1+m), started from an optimality-criteria resize (equal strain energy per unit mass, then scaled until the binding requirement is just met). The repeated-mode handling follows cshell. Budget ~25 iterations per k (config). Each region's wall goes in `regions.csv`, `history.csv`, `summary.json` and a report page. Tests: FD of ∂V, ∂c, ∂λ₁ (< 1e-3), the existing suites, the constant_mass guard and a tiny case.
+- **C2. Runs:** all 18 dshell rows rerun with per-region walls, plus `sharedwall` × 3 (new smooth cells, `search.walls = "shared"`). The earlier dshell results stay as the old shared-wall record.
+- **C3. Masses:** `summary.json` `mass.solid_g` and `final_g` in both tools, with the solid checked against 63.5 / 43.7 / 88.8 g (Cantilever / L-bracket / MBB), tolerance 1 % (Owen). Existing runs are back-filled (masses only).
+- **C4. Labels:** reported strength factors are named λ_Y = 36.6/σ̄ and λ_S = 48.3/σ̄ (σ̄ = the 0.995 von Mises quantile outside the 2 mm BC exclusion).
