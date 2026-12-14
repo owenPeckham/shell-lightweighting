@@ -10,7 +10,7 @@
 #SBATCH --time=02:00:00
 #SBATCH --output=/user/home/ub19899/shell-lightweighting/logs/%x_%A_%a.out
 set -u
-LIST=$1; S=$(dirname $(readlink -f $0)); V=$S/vendor_ch4/a5; B=/user/work/ub19899/shell-lightweighting/abaqus
+LIST=$1; S=${LW_CODE:?set LW_CODE to the code snapshot (driver.sh does)}; V=$S/vendor_ch4/a5; B=/user/work/ub19899/shell-lightweighting/abaqus
 JOB=$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST | awk '{print $1}'); DIR=$B/runs/$JOB; cd $DIR
 module purge >/dev/null 2>&1; module load apps/abaqus/2023-1
 export TMPDIR=/user/work/ub19899/tmp/$SLURM_JOB_ID; mkdir -p $TMPDIR; trap 'rm -rf $TMPDIR' EXIT

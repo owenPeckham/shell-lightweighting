@@ -2,25 +2,26 @@
 # driver.sh <stage> [cpus] -- idempotent: submits only the rows of designs.tsv whose stage marker is missing and that
 # are not already queued.  Stages: mesh (S1, CPU) | abq (S2/S3, Abaqus, %N from the token budget) | post (S4, CPU).
 # Jobs run from a git-archive snapshot of this directory at HEAD (code/<sha>). Prints the job id (or NONE).
-# Env: ONLY="regex" restricts tags; CAP (default 800) token cap; WAIT=1 adds --wait (for a background watcher).
+# Env: DFAMON=1 includes the '#DFAMON ' rows; ONLY="regex" restricts tags; CAP (default 800) token cap; WAIT=1 adds --wait (for a background watcher).
 set -u
 S=$(dirname $(readlink -f $0)); B=/user/work/ub19899/shell-lightweighting/abaqus; T=$S/designs.tsv
 ST=$1; CPUS=${2:-8}; CAP=${CAP:-800}; ONLY=${ONLY:-.}
 SHA=$(git -C $S rev-parse --short HEAD); [ -n "$(git -C $S status --porcelain -- .)" ] && { echo "uncommitted changes in scripts: commit first"; exit 2; }
 CODE=$B/code/$SHA; [ -d $CODE ] || { mkdir -p $CODE; git -C $S archive HEAD . | tar -x -C $CODE; }
-mark() { case $1 in mesh) echo MESH_OK;; abq) echo ABQ_OK;; post) echo POST_OK;; esac; }
-prev() { case $1 in mesh) echo "";; abq) echo MESH_OK;; post) echo ABQ_OK;; esac; }
+mark() { case $1 in s0) echo S0_OK;; mesh) echo MESH_OK;; abq) echo ABQ_OK;; post) echo POST_OK;; esac; }
+prev() { case $1 in s0) echo "";; mesh) echo "";; abq) echo MESH_OK;; post) echo ABQ_OK;; esac; }
 queued=$(squeue -u $USER -h -o "%j" | sort -u)
 L=$B/lists/${ST}_$(date +%Y%m%d_%H%M%S).txt; mkdir -p $B/lists; : > $L
-grep -v '^#' $T | grep -E "$ONLY" | while read TAG PART SRC SCALE SUMMARY REF; do
+{ grep -v '^#' $T; [ -n "${DFAMON:-}" ] && sed -n 's/^#DFAMON //p' $T; } | grep -E "$ONLY" | while read TAG PART SRC SCALE SUMMARY REF; do
   [ -z "$TAG" ] && continue; D=$B/runs/$TAG
   [ -e $D/$(mark $ST) ] && continue
   P=$(prev $ST); [ -n "$P" ] && [ ! -e $D/$P ] && continue
   echo "$TAG $PART $SRC $SCALE $SUMMARY $REF" >> $L
 done
 N=$(wc -l < $L); [ $N = 0 ] && { echo NONE; rm $L; exit 0; }
-W=${WAIT:+--wait}
+W="${WAIT:+--wait} --export=ALL,LW_CODE=$CODE"
 case $ST in
+ s0)   sbatch --parsable $W --job-name=lw_s0 --array=0-$((N-1))%${MAXK:-10} $CODE/run_s0.sh $L;;
  mesh) sbatch --parsable $W --job-name=lw_mesh --time=${TIME:-03:00:00} --mem=${MEM:-48G} --array=0-$((N-1))%${MAXK:-8} $CODE/run_mesh.sh $L;;
  abq)  read R P < <($S/abq_tokens.sh)
        case $CPUS in 4) t=76;; 6) t=94;; 8) t=111;; 12) t=135;; *) t=$(python3 -c "import math;print(math.ceil(50*$CPUS**0.422))");; esac
