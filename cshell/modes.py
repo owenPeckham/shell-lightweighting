@@ -9,20 +9,26 @@ relative; `modes.json` check). Only the eigen-solve differs: num_modes ≥ n and
 (shapes need a tighter residual than the λ1 constraint: eigenvector error ~ residual / relative gap, and λ1, λ2 of the
 Fusion parts are ~2 % apart). 1e-5 did not converge in 100 block-Krylov iterations on MBB (6.8 M DOF, 41 min).
 
-Tag (shared definition with the dshell report). For mode φ (K-normalised) the element modal strain energy is
-U_e = ½ φ_eᵀ K_e φ_e with K_e = E ρ̂_e K̂ (the penalised element stiffness).
-  * local  iff E_v > 0.5 and E_v ≥ 1.5·V_v, else global. E_v = share of Σ U_e in elements within 3·t_min
+Tag (shared definition with the dshell report; dshell/modetag.py, THEORY §4.4(c)). For mode φ (K-normalised) the element
+modal strain energy is U_e = ½ φ_eᵀ K_e φ_e with K_e = E ρ̂_e K̂ (the penalised element stiffness).
+  * local  iff the cross-section distortion share D > modetag.D_CRIT, else global. Elements are mapped to the dshell
+           segmentation of the same part (nearest segmentation cell of a dshell run directory: --seg / $CSHELL_MODETAG_SEG,
+           arrays.npz + regions.csv); in each strut cross-section (one FE element thick, along the strut skeleton) and
+           in each joint and mount a rigid motion is fitted to the element-mean φ (ρ-weighted least squares); D_R = the
+           share of region R's ρ-weighted Σ|φ|² not explained by it, D = Σ_R e_R D_R with e_R = R's share of Σ U_e.
+           Without a segmentation (dshell not importable, no --seg) the former tag is used with a warning:
+           local iff E_v > 0.5 and E_v ≥ 1.5·V_v.
+  * E_v, V_v (reported; the former tag, kept as tag_energy). E_v = share of Σ U_e in elements within 3·t_min
            (manufacturing.t_min_mm) of an interior void surface; V_v = share of the material volume (ρ-weighted) in
-           the same elements (a thin-walled shell has V_v ≈ 1, so energy there alone does not make a mode local;
-           revised rule, coordinator 2026-12-14). Interior void (cavity) = elements that lost more than half their material against the
+           the same elements. Interior void (cavity) = elements that lost more than half their material against the
            as-built solid (ρ0_e − ρ_e > 0.5); the distance is from the element centre to the nearest cavity element
-           centre minus h_e/2 (≈ the distance to the cavity surface). The solid has no cavity: all its modes are global.
+           centre minus h_e/2 (≈ the distance to the cavity surface). The solid has no cavity.
   * BC     (additional) if > 50 % lies within capacity.exclude_bc_mm of a clamped node (the K_σ exclusion zone of
            PhaseModel._ksig_mask, computed whether or not that exclusion is switched on).
 The energy shares are reported with the tags.
 
 modes.npz: for case in (solid, final): <case>_lam (m,), <case>_void_share, <case>_bc_share, <case>_tag (str),
-<case>_vol_share, <case>_bc (bool), <case>_xyz (P, 3) surface points of the case's material (ρ ≥ 0.5) on the FE grid (random subset of
+<case>_vol_share, <case>_D (distortion share; NaN without segmentation), <case>_bc (bool), <case>_xyz (P, 3) surface points of the case's material (ρ ≥ 0.5) on the FE grid (random subset of
 at most --max-points), <case>_phi (m, P, 3) the mode at those points (K-normalised, float32); h_e, void_dist_mm,
 bc_dist_mm.
 """
@@ -37,7 +43,8 @@ from scipy import ndimage
 
 SHARE = 0.5                        # E_v > 50 % of the modal strain energy ...
 CONCENTRATION = 1.5                # ... and E_v ≥ 1.5 V_v (energy concentrated near voids relative to material)
-SCHEMA = "cshell.modes/2"          # /2: the E_v ≥ 1.5 V_v rule (regen_modes.sh re-extracts older modes.json)
+SCHEMA = "cshell.modes/3"          # /3: cross-section distortion tag (regen_modes.sh re-extracts older modes.json)
+SEG_ENV = "CSHELL_MODETAG_SEG"     # dshell run directory (or root of <part>/ dirs) with the part's segmentation
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -57,7 +64,7 @@ def classify(U, near_void, near_bc, vol=None, share: float = SHARE, conc: float 
     tag = "local" if (fv > share and fv >= conc * vv) else "global"
     bc = fb > share
     return dict(void_share=fv, vol_share=vv, concentration=fv / vv if vv > 0 else None, bc_share=fb, tag=tag,
-                bc=bool(bc), label=tag + (", BC" if bc else ""))
+                tag_energy=tag, bc=bool(bc), label=tag + (", BC" if bc else ""))
 
 
 def cavity_mask(rho_design, rho_solid, thr: float = 0.5) -> np.ndarray:
@@ -97,10 +104,57 @@ def surface_nodes(mat) -> np.ndarray:
     return np.flatnonzero((cnt > 0) & (cnt < 8))
 
 
+def elem_mean(phi_nodes, node_dense, node_shape, elem_dense) -> np.ndarray:
+    """Element-mean displacement (mean of the 8 corner nodes) of the active elements; phi_nodes (n_active_nodes, 3)
+    in node_dense order, dense node box node_shape = element box + 1."""
+    ns = tuple(int(n) for n in node_shape)
+    U = np.zeros((int(np.prod(ns)), 3))
+    U[np.asarray(node_dense)] = np.asarray(phi_nodes, float)
+    U = U.reshape(ns + (3,))
+    ex, ey, ez = (n - 1 for n in ns)
+    out = np.zeros((ex, ey, ez, 3))
+    for a in (0, 1):
+        for b in (0, 1):
+            for c in (0, 1):
+                out += U[a:a + ex, b:b + ey, c:c + ez]
+    return (out / 8.0).reshape(-1, 3)[np.asarray(elem_dense)]
+
+
+def distortion_setup(seg_path, part, xc, h_sec: float, rho=None, log=print):
+    """Region map and strut-section groups of the active elements (centres xc) from a dshell segmentation, or None
+    (with a warning) when dshell.modetag or the segmentation is unavailable, or the frames do not match."""
+    seg_path = seg_path or os.environ.get(SEG_ENV)
+    try:
+        from dshell import modetag
+    except ImportError as e:                                           # cshell runs without dshell
+        log(f"[modes] WARNING: dshell.modetag not importable ({e}): former energy tag (E_v, V_v) used")
+        return None
+    if not seg_path:
+        log(f"[modes] WARNING: no dshell segmentation (--seg or ${SEG_ENV}): former energy tag (E_v, V_v) used")
+        return None
+    try:
+        seg = modetag.load_segmentation(seg_path, part)
+    except (OSError, KeyError) as e:
+        log(f"[modes] WARNING: segmentation {seg_path} ({part}) unusable ({e}): former energy tag (E_v, V_v) used")
+        return None
+    region, dist = modetag.map_cells(seg, xc)
+    mat = np.ones(len(xc), bool) if rho is None else np.asarray(rho) >= 0.5
+    dmed = float(np.median(dist[mat])) if mat.any() else float("inf")
+    if not dmed <= 2.0 * seg["h"]:
+        log(f"[modes] WARNING: material elements lie {dmed:.3g} mm (median) from the segmentation {seg['dir']} "
+            f"(> 2 h_seg = {2 * seg['h']:.3g} mm; another part or frame?): former energy tag (E_v, V_v) used")
+        return None
+    groups = modetag.cell_groups(xc, region, seg["kinds"], seg["skel_pts"], seg["skel_region"], h_sec)
+    log(f"[modes] distortion tag: segmentation {seg['dir']} ({len(seg['kinds'])} regions, median element distance "
+        f"{dmed:.3g} mm), {int(groups.max()) + 1} rigid-fit groups, D_crit {modetag.D_CRIT:g}")
+    return dict(mod=modetag, region=region, groups=groups, kinds=seg["kinds"], xc=xc, dir=seg["dir"],
+                median_dist_mm=dmed, h_sec=float(h_sec))
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # extraction (GPU path: the optimiser's model)
 # ---------------------------------------------------------------------------------------------------------------------
-def _case(model, fe, rho_dense, cav, nbc, n: int, max_points: int, rng_seed: int = 0) -> dict:
+def _case(model, fe, rho_dense, cav, nbc, n: int, max_points: int, rng_seed: int = 0, dset: dict | None = None) -> dict:
     """Modes of one FE evaluation `fe` (model.fe holds its factor and ρ̂): λ, energy shares, tags, surface points."""
     from .fe_sparse import _host
     g = model.grid_fe
@@ -114,10 +168,20 @@ def _case(model, fe, rho_dense, cav, nbc, n: int, max_points: int, rng_seed: int
     for k in order:
         phi = modes[:, int(k)]
         U = 0.5 * model.fe.element_bilinear(phi, phi, solid=False)
-        r = classify(U, nv, nb, vol=np.asarray(fe["rho_active"], float))
+        w = np.asarray(fe["rho_active"], float)
+        r = classify(U, nv, nb, vol=w)
+        ph = _host(phi).reshape(-1, 3)
+        if dset is not None:
+            d = dset["mod"].distortion(elem_mean(ph, g.node_dense, model.node_shape, g.elem_dense), np.asarray(U, float),
+                                       w, dset["region"], dset["groups"], dset["xc"], dset["kinds"])
+            r.update(tag=d["tag"], label=d["tag"] + (", BC" if r["bc"] else ""), D=d["D"], top_region=d["top_region"],
+                     top_kind=d["top_kind"], top_energy_share=d["top_energy_share"], top_D=d["top_D"],
+                     region_D=d["regions"])
+        else:
+            r.update(D=None)
         r.update(j=len(rows) + 1, mu=float(mu[k]), lam=float(1.0 / mu[k]), energy=float(U.sum()))
         rows.append(r)
-        phis.append(_host(phi).reshape(-1, 3))
+        phis.append(ph)
     # surface points of this case's material (ρ ≥ 0.5) on the FE node grid
     sn = surface_nodes(np.asarray(rho_dense).reshape(model.elem_shape) >= 0.5)
     lut = np.full(int(np.prod(model.node_shape)), -1, np.int64)
@@ -144,10 +208,12 @@ def _rel(a, b):
 
 def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str | None = None, n: int = 3,
             eig_tol: float = 1e-4, max_points: int = 150000, rel_tol: float = 1e-3, ref: dict | None = None,
-            log=print) -> dict:
+            seg: str | None = None, log=print) -> dict:
     """Write modes.npz / modes.json for the run in `run_dir` (module docstring); return the modes.json dict.
     design: {xi, hollow, D_comp} (finalise passes its own); default load_design(run_dir, opt.start, last phase).
-    ref: the score the λ1 check compares with (default summary.json `opt`; finalise passes its fresh `opt`)."""
+    ref: the score the λ1 check compares with (default summary.json `opt`; finalise passes its fresh `opt`).
+    seg: dshell run directory (or root of <part>/ dirs) with the part's segmentation for the distortion tag (default
+    $CSHELL_MODETAG_SEG; none: former energy tag with a warning)."""
     import dataclasses
     from .finalise import load_config, _free_device
     from .optimise import Context, PhaseModel, load_design
@@ -179,15 +245,18 @@ def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str 
         t_min = float(cfg["manufacturing"]["t_min_mm"])
         dv, db = 3.0 * t_min, float(cfg["capacity"]["exclude_bc_mm"])
         nbc = bc_mask(model.fixed, model.h_e, db).reshape(-1)
+        ed = np.asarray(model.grid_fe.elem_dense)
+        xc = np.asarray(model.origin, float)[None, :] + model.h_e * (np.stack(np.unravel_index(ed, model.elem_shape), 1) + 0.5)
+        dset = distortion_setup(seg, cfg.get("name"), xc, model.h_e, rho=np.asarray(rho_s).reshape(-1)[ed], log=log)
         out = {}
         for case, rho in (("solid", rho_s), ("final", rho_d)):
             cav = cavity_mask(rho, rho_s).reshape(model.elem_shape) if case == "final" else \
                 np.zeros(model.elem_shape, bool)
             near = near_mask(cav, model.h_e, dv)
             fe = model.fe_eval(rho, st_t, base, base["c"])
-            out[case] = _case(model, fe, rho, near, nbc, n, max_points)
+            out[case] = _case(model, fe, rho, near, nbc, n, max_points, dset=dset)
             out[case].update(cavity_elements=int(cav.sum()), C=float(fe["C"]))
-            log(f"[modes] {case}: " + "; ".join(f"λ{r['j']} {r['lam']:.5g} ({r['label']}, E_v {r['void_share']:.0%}, "
+            log(f"[modes] {case}: " + "; ".join(f"λ{r['j']} {r['lam']:.5g} ({r['label']}, D {r['D'] if r['D'] is None else round(r['D'], 3)}, E_v {r['void_share']:.0%}, "
                                                 f"V_v {r['vol_share']:.0%}, {r['bc_share']:.0%} near BCs)" for r in out[case]["rows"]))
     finally:
         model.release()
@@ -205,9 +274,15 @@ def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str 
              concentration=CONCENTRATION,
              lam_star=lam_star, lam_star_mode=base.get("lam_star_mode"),
              lam1_ratio=(lam1 / lam_star) if lam1 and lam_star else None,
-             definition=("U_e = 1/2 phi_e^T K_e phi_e; E_v = share of sum U_e within 3 t_min of a cavity (rho0 - rho > "
-                         "0.5), V_v = rho-weighted material volume share there; local iff E_v > 0.5 and E_v >= 1.5 V_v, "
-                         "else global; BC if > 50 % of the energy within exclude_bc_mm of a clamped node"),
+             definition=((f"local iff D > {dset['mod'].D_CRIT:g}: " + dset["mod"].DEFINITION if dset is not None else
+                          "local iff E_v > 0.5 and E_v >= 1.5 V_v, else global (former energy tag: no segmentation)")
+                         + "; U_e = 1/2 phi_e^T K_e phi_e; E_v = share of sum U_e within 3 t_min of a cavity (rho0 - rho "
+                         "> 0.5), V_v = rho-weighted material volume share there (tag_energy: local iff E_v > 0.5 and "
+                         "E_v >= 1.5 V_v); BC if > 50 % of the energy within exclude_bc_mm of a clamped node"),
+             tag_rule="distortion" if dset is not None else "energy",
+             D_crit=dset["mod"].D_CRIT if dset is not None else None,
+             segmentation=None if dset is None else dict(dir=dset["dir"], median_dist_mm=dset["median_dist_mm"],
+                                                         h_sec_mm=dset["h_sec"], schema=dset["mod"].SCHEMA),
              check=chk, seconds=time.time() - t0,
              **{c: dict(rows=out[c]["rows"], n_retained=out[c]["n_retained"], converged=out[c]["converged"],
                         eig_iters=out[c]["eig_iters"], cavity_elements=out[c]["cavity_elements"], C=out[c]["C"],
@@ -218,6 +293,7 @@ def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str 
         arrs.update({f"{c}_lam": np.array([r["lam"] for r in R]), f"{c}_void_share": np.array([r["void_share"] for r in R]),
                      f"{c}_bc_share": np.array([r["bc_share"] for r in R]),
                      f"{c}_vol_share": np.array([r["vol_share"] for r in R]), f"{c}_tag": np.array([r["tag"] for r in R]),
+                     f"{c}_D": np.array([np.nan if r.get("D") is None else r["D"] for r in R]),
                      f"{c}_bc": np.array([r["bc"] for r in R], bool), f"{c}_xyz": out[c]["xyz"],
                      f"{c}_phi": out[c]["phi"]})
     os.makedirs(out_dir, exist_ok=True)
@@ -236,7 +312,7 @@ def first_mode(J: dict | None) -> dict | None:
         return None
     r = J["final"]["rows"][0]
     s = ((J.get("solid") or {}).get("rows") or [{}])[0]
-    return dict(lam1=r["lam"], lam1_ratio=J.get("lam1_ratio"), tag=r["label"], void_share=r["void_share"],
+    return dict(lam1=r["lam"], lam1_ratio=J.get("lam1_ratio"), tag=r["label"], D=r.get("D"), void_share=r["void_share"],
                 vol_share=r.get("vol_share"), concentration=r.get("concentration"),
                 bc_share=r["bc_share"], solid_lam1=s.get("lam"), solid_tag=s.get("label"),
                 consistent=(J.get("check") or {}).get("consistent"), file="modes.json")

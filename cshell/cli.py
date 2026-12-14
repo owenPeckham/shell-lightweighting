@@ -98,7 +98,7 @@ def cmd_report(a):
 def cmd_modes(a):
     """Exit 0, or 4 when λ1 (modes) and summary.json's λ1 differ by more than --rel-tol (modes.json check)."""
     from .modes import extract
-    J = extract(a.run_dir, n=a.n, eig_tol=a.eig_tol, max_points=a.max_points, rel_tol=a.rel_tol)
+    J = extract(a.run_dir, n=a.n, eig_tol=a.eig_tol, max_points=a.max_points, rel_tol=a.rel_tol, seg=a.seg)
     return 4 if J["check"].get("consistent") is False else 0
 
 
@@ -189,6 +189,9 @@ def main(argv=None):
     mo.add_argument("--eig-tol", type=float, default=1e-4, help="eigen residual tolerance (min with capacity.eig_tol)")
     mo.add_argument("--max-points", type=int, default=150000, help="surface points stored per case")
     mo.add_argument("--rel-tol", type=float, default=1e-3, help="λ1 consistency tolerance against summary.json")
+    mo.add_argument("--seg", default=None, help="dshell run dir (or root of <part>/ dirs) with the part's segmentation "
+                                                "for the cross-section distortion tag (default $CSHELL_MODETAG_SEG; "
+                                                "none: former energy tag)")
     mo.set_defaults(fn=cmd_modes)
     s = sub.add_parser("setup", help="build geometry, bands and P; print DOF and memory plan")
     s.add_argument("config")

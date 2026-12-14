@@ -632,7 +632,9 @@ def _mode_tags(c: Ctx, key):
     d = ((c.modes or {}).get("designs") or {}).get(key)
     if not d:
         return None
-    return [f"lambda{m['j']} = {m['lam']:.5g} [{m['label']}; E_v {100 * m['void_share']:.0f} %, "
+    return [f"lambda{m['j']} = {m['lam']:.5g} [{m['label']}; D {_fmt(m.get('D'), 3)} (top region {m.get('top_region')} "
+            f"{m.get('top_kind')}: {_fmt(100 * (m.get('top_energy_share') or 0), 2)} % of U, D_R {_fmt(m.get('top_D'), 3)}); "
+            f"E_v {100 * m['void_share']:.0f} %, "
             f"V_v {100 * (m.get('void_volume_share') or 0):.0f} %, E_v/V_v {_fmt(m.get('void_ratio'), 3)}, "
             f"BC {100 * m['bc_share']:.0f} %]" for m in d["modes"]]
 
@@ -654,6 +656,7 @@ def _lightweight_summary(c: Ctx, lw) -> dict:
         "c/c* (check grid)": fc.get("c_ratio"), "lambda1/lambda* (check grid)": fc.get("lam_ratio"),
         "lambda1 (opt grid)": fo.get("lam1"),
         "first-mode tag": None if first is None else first["label"],
+        "first-mode distortion D": None if first is None else first.get("D"),
         "first-mode E_v / V_v / E_v:V_v / BC share": None if first is None else [
             first["void_share"], first.get("void_volume_share"), first.get("void_ratio"), first["bc_share"]],
         "acceptance": "c/c* <= 1 and lambda1/lambda* >= 1 on both grids (m = 0)",
@@ -688,11 +691,18 @@ def _lightweight_summary(c: Ctx, lw) -> dict:
             B[f"{key} ({d.get('role')}) modes"] = _mode_tags(c, key)
             if "lam1_rel_diff" in d:
                 B[f"{key} lambda1 vs run (rel diff)"] = d["lam1_rel_diff"]
-        B["tag rule"] = (f"local: E_v > 0.5 and E_v >= {_fmt(c.modes['definition'].get('ratio', 1.5))} V_v (E_v, V_v = "
+        df = c.modes["definition"]
+        B["tag rule"] = (f"local: D > {_fmt(df.get('D_crit'))}, else global; D = cross-section distortion share "
+                         f"(dshell/modetag.py: energy-weighted share of each region's modal displacement not explained by "
+                         f"a rigid motion of each strut section / joint / mount); + BC: > 50 % of the energy within "
+                         f"{_fmt(df['exclude_bc_mm'])} mm of a clamped node. E_v, V_v (energy and material shares within "
+                         f"{_fmt(df['local_radius_mm'])} mm of an interior void) are reported for comparison"
+                         if df.get("D_crit") is not None else
+                         f"local: E_v > 0.5 and E_v >= {_fmt(df.get('ratio', 1.5))} V_v (E_v, V_v = "
                          f"shares of modal strain energy and of material volume within "
-                         f"{_fmt(c.modes['definition']['local_radius_mm'])} mm (3 t_min) of an interior void surface), "
+                         f"{_fmt(df['local_radius_mm'])} mm (3 t_min) of an interior void surface), "
                          f"else global; + BC: > 50 % of the energy within "
-                         f"{_fmt(c.modes['definition']['exclude_bc_mm'])} mm of a clamped node")
+                         f"{_fmt(df['exclude_bc_mm'])} mm of a clamped node")
         S["buckling modes (opt grid)"] = B
     else:
         S["buckling modes (opt grid)"] = {"status": "not computed (python -m dshell modes <run_dir>)"}
@@ -812,15 +822,17 @@ def fig_modes(c: Ctx):
             role = d.get("role", key)
             hdr = role if key == "solid" else (f"{role}: k = {d.get('k')}, s = {_fmt(d.get('s'))} mm")
             ax.set_title(f"{hdr}\nmode {mo['j']}: lambda{mo['j']} = {mo['lam']:.5g}  [{mo['label'].upper()}]\n"
-                         f"E_v {100 * mo['void_share']:.0f} %, V_v {100 * (mo.get('void_volume_share') or 0):.0f} %, "
+                         + (f"D {_fmt(mo.get('D'), 3)}, " if mo.get("D") is not None else "") + f"E_v {100 * mo['void_share']:.0f} %, V_v {100 * (mo.get('void_volume_share') or 0):.0f} %, "
                          f"E_v/V_v {_fmt(mo.get('void_ratio'), 3)}, near clamps {100 * mo['bc_share']:.0f} %",
                          fontsize=8)
     if sc is not None:
         fig.colorbar(sc, ax=fig.axes, shrink=0.5, label="|phi| / max |phi| (surface cells, deformed x 6 % of diagonal)")
     df = J["definition"]
-    fig.suptitle(f"{c.name}: linear buckling modes 1-3 on the optimisation grid. Tag: LOCAL if E_v > 0.5 and E_v >= "
-                 f"{df.get('ratio', 1.5):g} V_v (shares of modal strain energy and of material volume within "
-                 f"{df['local_radius_mm']:g} mm = 3 t_min of an interior void surface), else GLOBAL;\n"
+    rule = (f"LOCAL if the cross-section distortion share D > {df['D_crit']:g} (energy-weighted share of the modal "
+            f"displacement not rigid per strut section / joint / mount), else GLOBAL;\n" if df.get("D_crit") is not None else
+            f"LOCAL if E_v > 0.5 and E_v >= {df.get('ratio', 1.5):g} V_v (shares of modal strain energy and of material "
+            f"volume within {df['local_radius_mm']:g} mm = 3 t_min of an interior void surface), else GLOBAL;\n")
+    fig.suptitle(f"{c.name}: linear buckling modes 1-3 on the optimisation grid. Tag: " + rule +
                  f"+BC if > 50 % within {df['exclude_bc_mm']:g} mm of a clamp", fontsize=9)
     return fig
 

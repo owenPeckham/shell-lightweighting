@@ -178,8 +178,17 @@ def modes_table(tool, d):
         else:
             rows = (J.get(case) or {}).get("rows") or []
         out[case] = [dict(j=r.get("j", i + 1), lam=fnum(r.get("lam")), tag=r.get("tag"), bc=bool(r.get("bc")),
-                          void=fnum(r.get("void_share")), bcs=fnum(r.get("bc_share")),
-                          vv=fnum(r.get("void_volume_share")), ratio=fnum(r.get("void_ratio"))) for i, r in enumerate(rows)]
+                          void=fnum(r.get("void_share")), bcs=fnum(r.get("bc_share")), D=fnum(r.get("D")),
+                          vv=fnum(r.get("void_volume_share") if tool == "dshell" else r.get("vol_share")),
+                          ratio=fnum(r.get("void_ratio") if tool == "dshell" else r.get("concentration")))
+                     for i, r in enumerate(rows)]
+    # tag rule version: 'distortion' (cross-section distortion D > D_crit, dshell/modetag.py) or 'energy' (former)
+    if tool == "dshell":
+        df = J.get("definition") or {}
+        out["rule"] = f"D>{df['D_crit']:g} ({df.get('schema')})" if df.get("D_crit") is not None else "energy (former)"
+    else:
+        out["rule"] = (f"D>{J['D_crit']:g} ({(J.get('segmentation') or {}).get('schema')})"
+                       if J.get("tag_rule") == "distortion" else "energy (former)")
     chk = J.get("check") or {}
     out["consistent"] = chk.get("consistent") if tool == "cshell" else all(
         ((J.get("designs") or {}).get(c) or {}).get("consistent", True) for c in ("solid", "final"))

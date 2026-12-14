@@ -225,7 +225,7 @@ def _modes_line(b: dict) -> str:
         return f"buckling modes: failed ({b['error']})"
     f = lambda x, fmt: "-" if x is None else fmt.format(x)
     return (f"first buckling mode: λ1 {f(b.get('lam1'), '{:.4g}')}, λ1/λ* {f(b.get('lam1_ratio'), '{:.4f}')}, "
-            f"{b.get('tag')} (E_v {f(b.get('void_share'), '{:.0%}')} of the modal energy within 3 t_min of voids, V_v "
+            f"{b.get('tag')} (distortion D {f(b.get('D'), '{:.2f}')}, E_v {f(b.get('void_share'), '{:.0%}')} of the modal energy within 3 t_min of voids, V_v "
             f"{f(b.get('vol_share'), '{:.0%}')} of the material there, E_v/V_v {f(b.get('concentration'), '{:.2f}')}, "
             f"{f(b.get('bc_share'), '{:.0%}')} near clamps); solid λ1 {f(b.get('solid_lam1'), '{:.4g}')} "
             f"({b.get('solid_tag')}); modes.json")
