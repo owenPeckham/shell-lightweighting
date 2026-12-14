@@ -2,14 +2,16 @@
 
     python -m cshell report <run_dir>      ->  cshell.report.write_report(run_dir) -> <run_dir>/report.pdf
 
-Eleven pages, in this order (a page whose inputs are missing becomes a "not available" placeholder listing what is
+Twelve pages, in this order (a page whose inputs are missing becomes a "not available" placeholder listing what is
 missing, so numbering is stable): summary, geometry and BCs, 3D renders of the final design, sections through the
-thickest regions, von Mises solid vs final, capacity, wall-thickness histogram, convergence, voids and escape holes,
-resolution check, run time.  There is no comparison to other optimisers.
+thickest regions, von Mises solid vs final, capacity (lightweight runs: the constraints c/c*, λ1/λ* and the reported
+yield and strength factors), buckling modes 1-3 solid vs final with global/local/BC tags (modes.npz/modes.json from
+`python -m cshell modes`; PNG 06b_buckling_modes.png so the other plot names are unchanged), wall-thickness histogram,
+convergence, voids and escape holes, resolution check, run time.  There is no comparison to other optimisers.
 
 Inputs (C2/C3 artefacts + config_used.json, all optional):
   summary.json, history.csv, config_used.json, bc_faces.npz, fields.vtp, final_design.stl, wall_thickness.csv,
-  escape_holes.csv.
+  escape_holes.csv, modes.json, modes.npz.
 summary.json keys read (C3): name, decision{accepted,reason}, mass{target_g,final_g}, opt{J,K_K0,lamB_ratio,sig_ratio},
   shift{...,feasible}, export{h_mm,faces,watertight,volume_mm3,holes,voids,wall{min,p05,median,max}},
   closed_area_frac, hollow_area_frac, timing{phase_s,finalise_s,export_s}, peak{gpu_gib,host_gib}.
@@ -38,8 +40,8 @@ import numpy as np
 from dshell import report as vr
 from dshell import util
 
-PAGES = ["summary", "geometry_bcs", "renders", "sections", "stress", "capacity", "wall_hist", "convergence", "voids",
-         "resolution", "runtime"]
+PAGES = ["summary", "geometry_bcs", "renders", "sections", "stress", "capacity", "buckling_modes", "wall_hist",
+         "convergence", "voids", "resolution", "runtime"]
 C_SOLID, C_MOUNT, C_SUP, C_LOAD = (0.82, 0.82, 0.82), (0.33, 0.33, 0.33), (0.12, 0.47, 0.71), (1.0, 0.5, 0.05)
 VIEWS4 = [(25, -60, "isometric"), (90, -90, "top (+z)"), (0, -90, "front (-y)"), (20, 30, "rear isometric")]
 LN102 = float(np.log(1.02))
@@ -433,6 +435,23 @@ class Run:
                 r["it"] = r["iter"]
         return rows
 
+    # -- buckling modes (cshell.modes) ------------------------------------------------------------------------
+    def modes(self):
+        """(modes.json dict, modes.npz dict) or raise NA."""
+        _need((self.has("modes.npz") and self.has("modes.json"), "modes.npz / modes.json (python -m cshell modes <run_dir>)"))
+        z = np.load(self.p("modes.npz"))
+        return self._json("modes.json"), {k: z[k] for k in z.files}
+
+    def first_mode(self):
+        """First-mode entry (summary.json buckling_modes, else modes.json), or None."""
+        b = self.S0.get("buckling_modes")
+        if isinstance(b, dict) and not b.get("error"):
+            return b
+        if self.has("modes.json"):
+            from .modes import first_mode
+            return first_mode(self._json("modes.json"))
+        return None
+
     # -- fields -------------------------------------------------------------------------------------------------
     def fields(self):
         """dict of point arrays + 'points' from fields.vtp, or None."""
@@ -608,15 +627,25 @@ def p_summary(R):
     for key, lab in (("opt", "optimiser grid"), ("shift", "shifted grid")):
         v = S.get(key)
         if isinstance(v, dict):
-            if v.get("objective") == "lightweight":        # PLAN_lightweight: J = mass saving 1 - V/V0
+            if v.get("objective") == "lightweight":        # docs/lightweighting: min V/V0 s.t. c <= c*, lam1 >= lam*
+                pm = "P" in (v.get("floors") or {})          # requirements.capacity = "P" (PR #4 comparison runs)
                 lines.append(f"{lab:15s} mass saving {_fmt(v.get('J'))} (V/V0 {_fmt(v.get('V_V0'))})  c/c* "
-                             f"{_fmt(v.get('c_ratio'))}  lam1/lam* {_fmt(v.get('lam1_ratio'))}  feasible "
-                             f"{v.get('feasible')}   (accept: c/c* <= 1, lam1/lam* >= 1)")
-                lines.append(f"{'':15s} c* {_fmt(v.get('c_star'))} N.mm ({v.get('c_star_mode')}), lam* "
-                             f"{_fmt(v.get('lam_star'))} ({v.get('lam_star_mode')}), lam1 {_fmt(v.get('lam1'))}; "
-                             f"reported only: yield factor {_fmt(v.get('yield_factor'))} (solid "
-                             f"{_fmt(v.get('yield_factor0'))}), strength factor {_fmt(v.get('strength_factor'))} "
-                             f"(solid {_fmt(v.get('strength_factor0'))}), K/K0 {_fmt(v.get('K_K0'))}")
+                             f"{_fmt(v.get('c_ratio'))}  " + (f"P/P0 {_fmt(v.get('P_P0'))}" if pm else
+                                                             f"lam1/lam* {_fmt(v.get('lam1_ratio'))}")
+                             + f"  feasible {v.get('feasible')}   (accept: c/c* <= 1, "
+                             + ("P/P0 >= 1)" if pm else "lam1/lam* >= 1)"))
+                lines.append(f"{'':15s} c {_fmt(v.get('C'))} N.mm, c* {_fmt(v.get('c_star'))} N.mm ({v.get('c_star_mode')}); "
+                             f"lam1 {_fmt(v.get('lam1'))} (solid {_fmt(v.get('lam1_0'))}), lam* {_fmt(v.get('lam_star'))} "
+                             f"({v.get('lam_star_mode')}); optimiser margin m {_fmt(v.get('margin'))} "
+                             "(c <= c*/(1+m), lam1 >= (1+m) lam*)")
+                lines.append(f"{'':15s} reported only: yield factor sig_y/sig_bar {_fmt(v.get('yield_factor'))} (solid "
+                             f"{_fmt(v.get('yield_factor0'))}), strength factor sig_UTS/sig_bar "
+                             f"{_fmt(v.get('strength_factor'))} (solid {_fmt(v.get('strength_factor0'))})")
+                if key == "opt" and R.first_mode():
+                    b = R.first_mode()
+                    lines.append(f"{'':15s} first buckling mode: {b.get('tag')} ({_fmt(b.get('void_share'), 3)} of the "
+                                 f"modal energy within 3 t_min of voids, {_fmt(b.get('bc_share'), 3)} near clamps); "
+                                 f"solid: {b.get('solid_tag')} (page buckling_modes)")
             elif v.get("objective") == "weighted":         # §8: the run's own objective, ln K/K0 kept separate
                 lines.append(f"{lab:15s} J {_fmt(v.get('J'))} (weighted)  ln K/K0 {_fmt(v.get('J_K'))}  K/K0 "
                              f"{_fmt(v.get('K_K0'))}  P/P0 {_fmt(v.get('P_P0'))}  governing {v.get('governing')}  "
@@ -643,8 +672,11 @@ def p_summary(R):
             lines.append(f"{k:18s} {_fmt(S[k])}")
     o = R.cfg.get("optimiser", {})
     if o:
+        ob = R.cfg.get("objective") or {}
+        lw = ob.get("type") == "lightweight"            # weighted-only keys (w_*, floors, soft-min) not shown
         lines += ["", "optimiser: " + _fmt(o), "grid: " + _fmt(R.cfg.get("grid")), "growth: " + _fmt(R.cfg.get("growth")),
-                  "objective: " + _fmt(R.cfg.get("objective")), "export cfg: " + _fmt(R.cfg.get("export"))]
+                  ("objective: lightweight (min V/V0); requirements: " + _fmt(R.cfg.get("requirements")) if lw else
+                   "objective: " + _fmt(ob)), "export cfg: " + _fmt(R.cfg.get("export"))]
     shown = {"name", "decision", "mass", "opt", "shift", "export", "closed_area_frac", "hollow_area_frac", "timing", "peak",
              "accepted", "reason", "outcome"}
     wrapped = []
@@ -775,9 +807,62 @@ def _opt_shift(R):
     return rows
 
 
+def p_capacity_lightweight(R, rows):
+    """Lightweight runs: the constraints c/c* (<= 1) and lam1/lam* (>= 1) (or P/P0 in requirements.capacity = "P"
+    runs) on both grids; the stress factors sig_y/sig_bar, sig_UTS/sig_bar reported for the solid and the design."""
+    fig = vr.new_figure(11, 7)
+    o = dict(rows[0][1])
+    pm = "P" in (o.get("floors") or {})
+    cols = [vr.C_HOLLOW, vr.C_ACC]
+    ax = fig.add_axes([0.07, 0.30, 0.40, 0.58])
+    names = ["stiffness  c / c*\n(<= 1)", ("capacity  P / P0\n(>= 1)" if pm else "buckling  lam1 / lam*\n(>= 1)")]
+    x = np.arange(2)
+    wd = 0.8 / len(rows)
+    for i, (lab, v) in enumerate(rows):
+        ys = [np.nan if _num(v.get(k)) is None else float(v[k]) for k in ("c_ratio", "P_P0" if pm else "lam1_ratio")]
+        xs = x + (i - (len(rows) - 1) / 2) * wd
+        ax.bar(xs, ys, wd * 0.95, color=cols[i % 2], label=lab)
+        for xx, q in zip(xs, ys):
+            ax.text(xx, 0 if np.isnan(q) else q, "n/a" if np.isnan(q) else f"{q:.4f}", ha="center", va="bottom", fontsize=8)
+    ax.axhline(1.0, color=vr.C_BAD, ls="--", lw=1.0, label="requirement (= 1)")
+    ax.set_xticks(x, names, fontsize=8)
+    ax.set_ylabel("ratio to the requirement")
+    ax.legend(fontsize=7, loc="lower right")
+    ax.set_title("constraints (acceptance: margin 0)", fontsize=9)
+    ax2 = fig.add_axes([0.57, 0.30, 0.38, 0.58])
+    labs = ["solid"] + [lab.replace(" grid", "") for lab, _ in rows]
+    for j, (k, k0, nm) in enumerate((("yield_factor", "yield_factor0", "yield  sig_y / sig_bar"),
+                                     ("strength_factor", "strength_factor0", "strength  sig_UTS / sig_bar"))):
+        ys = [_num(o.get(k0))] + [_num(v.get(k)) for _, v in rows]
+        ys = [np.nan if q is None else q for q in ys]
+        xs = j + (np.arange(len(ys)) - (len(ys) - 1) / 2) * (0.8 / len(ys))
+        ax2.bar(xs, ys, 0.8 / len(ys) * 0.95, color=[C_SOLID] + cols[:len(rows)], label=labs if j == 0 else None)
+        for xx, q in zip(xs, ys):
+            ax2.text(xx, 0 if np.isnan(q) else q, "n/a" if np.isnan(q) else f"{q:.2f}", ha="center", va="bottom",
+                     fontsize=7)
+    from matplotlib.patches import Patch
+    ax2.legend(handles=[Patch(color=c, label=l) for c, l in zip([C_SOLID] + cols[:len(rows)], labs)], fontsize=7)
+    ax2.set_xticks([0, 1], ["yield  sig_y / sig_bar", "strength  sig_UTS / sig_bar"], fontsize=8)
+    ax2.set_title("stress factors (reported, not constrained); sig_bar = 0.995 quantile of von Mises", fontsize=8)
+    b = R.first_mode()
+    lines = [f"c = {_fmt(o.get('C'))} N.mm,  c* = {_fmt(o.get('c_star'))} N.mm ({o.get('c_star_mode')})   "
+             f"lam1 = {_fmt(o.get('lam1'))} (solid {_fmt(o.get('lam1_0'))}),  lam* = {_fmt(o.get('lam_star'))} "
+             f"({o.get('lam_star_mode')})   [optimisation grid]",
+             f"margin m = {_fmt(o.get('margin'))}: the optimiser enforces c <= c*/(1+m) and lam1 >= (1+m) lam*; acceptance "
+             "uses margin 0 on the optimisation and the shifted grid.",
+             (f"first buckling mode of the design: {b.get('tag')} ({_fmt(b.get('void_share'), 3)} of the modal energy within "
+              f"3 t_min of voids, {_fmt(b.get('bc_share'), 3)} near clamps); solid: {b.get('solid_tag')}" if b else
+              "buckling mode tags: n/a (no modes.json)")]
+    _text(fig, 0.07, 0.20, lines, size=8)
+    fig.suptitle(f"{R.name}: requirements and reported strength", fontsize=10)
+    return fig
+
+
 def p_capacity(R):
     rows = _opt_shift(R)
     _need((bool(rows), "summary.json: opt / shift"))
+    if any(v.get("objective") == "lightweight" for _, v in rows):
+        return p_capacity_lightweight(R, rows)
     fig = vr.new_figure(10, 7)
     ax = fig.add_subplot(1, 1, 1)
     names = ["buckling  lamB / lamB0", "strength  sigPN0 / sigPN", "stiffness  K / K0"]
@@ -798,6 +883,58 @@ def p_capacity(R):
     ax.set_title(f"{R.name}: capacity by mode against the solid's constraints. The buckling and strength constraints require "
                  "both bars >= 1.", fontsize=9)
     fig.tight_layout()
+    return fig
+
+
+def p_buckling_modes(R):
+    """Modes 1-3 of the solid (top row) and the final design (bottom row) on the optimisation grid: surface points of
+    the material deformed by the mode and coloured by |phi| (normalised per mode), with lam_j and the tag."""
+    J, Z = R.modes()
+    fig = vr.new_figure(12, 8.6)
+    n = max(int(J.get("n") or 3), 1)
+    lo = hi = None
+    for c in ("solid", "final"):
+        P = Z.get(f"{c}_xyz")
+        if P is not None and len(P):
+            lo = P.min(0) if lo is None else np.minimum(lo, P.min(0))
+            hi = P.max(0) if hi is None else np.maximum(hi, P.max(0))
+    _need((lo is not None, "modes.npz: surface points"))
+    diag = float(np.linalg.norm(hi - lo))
+    for r, (c, lab) in enumerate((("solid", "solid"), ("final", "final design"))):
+        P, Phi = Z.get(f"{c}_xyz"), Z.get(f"{c}_phi")
+        rows = (J.get(c) or {}).get("rows") or []
+        for j in range(n):
+            ax = fig.add_subplot(2, n, r * n + j + 1, projection="3d")
+            if P is None or Phi is None or j >= len(Phi) or j >= len(rows):
+                ax.set_axis_off()
+                ax.set_title(f"{lab}: mode {j + 1} n/a", fontsize=8)
+                continue
+            ph = Phi[j].astype(float)
+            amp = np.linalg.norm(ph, axis=1)
+            a = amp / max(amp.max(), 1e-300)
+            X = P + (0.06 * diag / max(amp.max(), 1e-300)) * ph
+            o = np.argsort(a)                              # large |phi| drawn last (on top)
+            ax.scatter(X[o, 0], X[o, 1], X[o, 2], c=a[o], cmap="viridis", vmin=0, vmax=1, s=0.4, lw=0,
+                       depthshade=False, rasterized=True)
+            pad = 0.05 * (hi - lo).max()
+            ax.set_xlim(lo[0] - pad, hi[0] + pad), ax.set_ylim(lo[1] - pad, hi[1] + pad), ax.set_zlim(lo[2] - pad, hi[2] + pad)
+            ax.set_box_aspect(np.maximum(hi - lo + 2 * pad, 1e-6))
+            ax.view_init(25, -60)
+            ax.tick_params(labelsize=5)
+            q = rows[j]
+            ax.set_title(f"{lab}: lam_{j + 1} = {q['lam']:.4g}\n{q['label']}, {q['void_share']:.0%} energy near voids, "
+                         f"{q['bc_share']:.0%} near clamps", fontsize=7.5)
+    _cbar(fig, "viridis", 0, 1, "|phi| / max |phi| (per mode)", [0.93, 0.25, 0.012, 0.5])
+    ck = J.get("check") or {}
+    fig.suptitle(f"{R.name}: buckling modes, solid (top) vs final design (bottom), optimisation grid h_e {J.get('h_e')} mm "
+                 f"(deformation scaled to 6 % of the diagonal)", fontsize=10)
+    fig.text(0.02, 0.015, textwrap.fill(
+        f"local: > 50 % of the modal strain energy U_e = 1/2 phi_e^T K_e phi_e within 3 t_min = {_fmt(J.get('void_dist_mm'))} mm "
+        f"of an interior void surface (cavity = elements with rho0 - rho > 0.5), else global; BC: > 50 % within "
+        f"{_fmt(J.get('bc_dist_mm'))} mm of a clamped node.  lam1 check against summary.json: rel. diff "
+        f"{_fmt(ck.get('rel_lam1'), 2)} (design), {_fmt(ck.get('rel_lam1_0'), 2)} (solid); eig_tol {J.get('eig_tol')}.", 190),
+        fontsize=7, va="bottom")
+    fig.subplots_adjust(left=0.02, right=0.91, top=0.90, bottom=0.08, wspace=0.05, hspace=0.18)
     return fig
 
 
@@ -978,13 +1115,14 @@ def p_runtime(R):
 
 
 PAGE_FUNCS = [("01_summary", p_summary), ("02_geometry_bcs", p_geometry), ("03_renders", p_renders), ("04_sections", p_sections),
-              ("05_stress", p_stress), ("06_capacity", p_capacity), ("07_wall_hist", p_wall_hist), ("08_convergence", p_convergence),
+              ("05_stress", p_stress), ("06_capacity", p_capacity), ("06b_buckling_modes", p_buckling_modes),
+              ("07_wall_hist", p_wall_hist), ("08_convergence", p_convergence),
               ("09_voids", p_voids), ("10_resolution", p_resolution), ("11_runtime", p_runtime)]
 
 
 def write_report(run_dir: str, out_dir: str | None = None, mesh_dir: str | None = None, dpi: int = 110,
                  verbose: bool = True) -> str:
-    """Write <out_dir or run_dir>/report.pdf (11 pages) and plots/*.png from the run artefacts; return the path."""
+    """Write <out_dir or run_dir>/report.pdf (12 pages) and plots/*.png from the run artefacts; return the path."""
     from matplotlib.backends.backend_pdf import PdfPages
     t0 = timer()
     R = Run(run_dir, out_dir, mesh_dir, dpi)

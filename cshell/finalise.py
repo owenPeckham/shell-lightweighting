@@ -219,6 +219,17 @@ def _decide(opt: dict, shift: dict | None, export_ok: bool, export_why: str, cri
                   f"> ln(1 + g_min) = {crit:.4f}, feasible, export mass-matched and watertight")
 
 
+def _modes_line(b: dict) -> str:
+    """summary.txt line of the first buckling mode (cshell.modes, modes.json)."""
+    if b.get("error"):
+        return f"buckling modes: failed ({b['error']})"
+    f = lambda x, fmt: "-" if x is None else fmt.format(x)
+    return (f"first buckling mode: λ1 {f(b.get('lam1'), '{:.4g}')}, λ1/λ* {f(b.get('lam1_ratio'), '{:.4f}')}, "
+            f"{b.get('tag')} ({f(b.get('void_share'), '{:.0%}')} of the modal energy within 3 t_min of voids, "
+            f"{f(b.get('bc_share'), '{:.0%}')} near clamps); solid λ1 {f(b.get('solid_lam1'), '{:.4g}')} "
+            f"({b.get('solid_tag')}); modes.json")
+
+
 def summary_text(S: dict) -> str:
     def g(x, fmt="{:+.4f}"):
         return "-" if x is None else fmt.format(x)
@@ -229,21 +240,28 @@ def summary_text(S: dict) -> str:
          f"mass target {g(m.get('target_g'), '{:.3f}')} g, final {g(m.get('final_g'), '{:.3f}')} g "
          f"(V/V_target - 1 {g(m.get('error'), '{:+.2e}')}, delta {g(m.get('delta_mm'), '{:+.4f}')} mm)", "",
          f"objective: {o.get('objective') or s.get('objective') or '-'} (J = the run's objective; ln K/K0 separate)",
-         f"{'grid':<14}{'J':>9}{'lnK/K0':>9}{'K/K0':>8}{'P/P0':>8}{'lamB':>8}{'sigPN':>8}  {'governing':<10} feasible",
-         *(f"{lab:<14}{g(r.get('J')):>9}{g(r.get('J_K')):>9}{g(r.get('K_K0'), '{:.3f}'):>8}"
-           f"{g(r.get('P_P0'), '{:.3f}'):>8}{g(r.get('lamB_ratio'), '{:.3f}'):>8}{g(r.get('sig_ratio'), '{:.3f}'):>8}"
-           f"  {str(r.get('governing') or '-'):<10} {r.get('feasible')}{'  ' + r['error'] if r.get('error') else ''}"
-           for lab, r in (("optimisation", o), ("shifted", s))),
+         *([f"{'grid':<14}{'J':>9}{'lnK/K0':>9}{'K/K0':>8}{'P/P0':>8}{'lamB':>8}{'sigPN':>8}  {'governing':<10} feasible",
+            *(f"{lab:<14}{g(r.get('J')):>9}{g(r.get('J_K')):>9}{g(r.get('K_K0'), '{:.3f}'):>8}"
+              f"{g(r.get('P_P0'), '{:.3f}'):>8}{g(r.get('lamB_ratio'), '{:.3f}'):>8}{g(r.get('sig_ratio'), '{:.3f}'):>8}"
+              f"  {str(r.get('governing') or '-'):<10} {r.get('feasible')}{'  ' + r['error'] if r.get('error') else ''}"
+              for lab, r in (("optimisation", o), ("shifted", s)))]
+           if o.get("objective") != "lightweight" else
+           [f"{lab:<14}mass saving {g(r.get('J'))}  feasible {r.get('feasible')}"
+            + (f"  P/P0 {g(r.get('P_P0'), '{:.4f}')} (constraint, requirements.capacity = P)"
+               if "P" in (r.get("floors") or {}) else "") + (f"  {r['error']}" if r.get("error") else "")
+            for lab, r in (("optimisation", o), ("shifted", s))]),
          *([_floors_line(o)] if o.get("objective") == "weighted"
            else [f"lightweight: J = mass saving 1 - V/V0 (V/V0 {g(o.get('V_V0'), '{:.4f}')}); accepted iff c/c* ≤ 1 and "
                  f"λ1/λ* ≥ 1 on both grids (optimiser margin {o.get('margin')})",
                  f"requirements: c* {g(o.get('c_star'), '{:.4f}')} N·mm ({o.get('c_star_mode')}), λ* "
-                 f"{g(o.get('lam_star'), '{:.4g}')} ({o.get('lam_star_mode')}) [optimisation grid]",
+                 f"{g(o.get('lam_star'), '{:.4g}')} ({o.get('lam_star_mode')}) [optimisation grid], margin m "
+                 f"{o.get('margin')} (optimiser: c ≤ c*/(1+m), λ1 ≥ (1+m)λ*)",
                  *(f"{lab:<14}c/c* {g(r.get('c_ratio'), '{:.4f}')}  λ1/λ* {g(r.get('lam1_ratio'), '{:.4f}')}  "
                    f"λ1 {g(r.get('lam1'), '{:.4g}')} (solid {g(r.get('lam1_0'), '{:.4g}')})  yield factor "
                    f"{g(r.get('yield_factor'), '{:.3f}')} (solid {g(r.get('yield_factor0'), '{:.3f}')})  strength "
                    f"factor {g(r.get('strength_factor'), '{:.3f}')} (solid {g(r.get('strength_factor0'), '{:.3f}')})"
-                   for lab, r in (("optimisation", o), ("shifted", s)))]
+                   for lab, r in (("optimisation", o), ("shifted", s))),
+                 *([_modes_line(S["buckling_modes"])] if S.get("buckling_modes") else [])]
            if o.get("objective") == "lightweight" else []),
          *([f"solid {g(m.get('solid_g'), '{:.3f}')} g -> final {g(m.get('final_g'), '{:.3f}')} g: mass saving "
             f"{g(m.get('saving'), '{:.1%}')} (export target V_opt/V0 {g(m.get('target_fraction'), '{:.4f}')})"]
@@ -410,7 +428,7 @@ def write_report(out_dir: str, log=print) -> dict:
 # =====================================================================================================================
 def finalise(run_dir: str, ctx=None, *, out_dir: str | None = None, rescore: bool = True, report: bool = True,
              do_sensitivity: bool = False, do_bodyfit: bool = False, h_mm: float | None = None, evaluate=None,
-             export_kw: dict | None = None, log=None) -> dict:
+             export_kw: dict | None = None, log=None, do_modes: bool = True) -> dict:
     """Finalise the run in `run_dir` (module docstring); outputs go to `out_dir` (default run_dir; another directory
     leaves run_dir untouched). `evaluate`: C2 function (default optimise.evaluate; tests pass a mock)."""
     from . import export as cex
@@ -499,6 +517,20 @@ def finalise(run_dir: str, ctx=None, *, out_dir: str | None = None, rescore: boo
             _free_device()
             log(f"[finalise] shifted-grid re-score peak: GPU {peak_rescore['gpu_gib']} GiB, host "
                 f"{peak_rescore['host_gib']} GiB")
+        modes_info = None
+        if do_modes and rescore and evaluate is None and ccfg.is_lightweight(cfg):   # report page 'buckling_modes' (cshell.modes)
+            t0 = time.time()
+            try:
+                from .modes import extract, first_mode
+                Jm = extract(run_dir, ctx=ctx, design=dict(xi=xi, hollow=hollow, D_comp=D_comp), out_dir=out_dir,
+                             ref=opt, log=log)
+                modes_info = first_mode(Jm)
+                files.update({"modes.npz": "modes.npz", "modes.json": "modes.json"})
+            except Exception as e:                        # recorded; the run is not failed
+                log(f"[finalise] buckling modes FAILED (the run is not failed): {e!r}")
+                modes_info = dict(error=repr(e)[:300])
+            _free_device()
+            tim["modes_s"] = time.time() - t0
         sens = None
         if do_sensitivity:
             t0 = time.time()
@@ -591,7 +623,8 @@ def finalise(run_dir: str, ctx=None, *, out_dir: str | None = None, rescore: boo
                                 host_gib=max([x for x in (col._f(r.get("host_peak_GiB")) for r in hist
                                                           if r.get("start") == best["start"]) if np.isfinite(x)],
                                              default=None)),
-            sensitivity=sens, validation=val, report=None, files=files)
+            sensitivity=sens, validation=val, report=None, files=files,
+            **({"buckling_modes": modes_info} if modes_info is not None else {}))
         S["files"].update({"summary.json": "summary.json", "summary.txt": "summary.txt",
                            "finalise_log.txt": "finalise_log.txt"})
 

@@ -19,7 +19,7 @@ def _npages(pdf):
 
 def _check(pdf):
     assert os.path.isfile(pdf) and os.path.getsize(pdf) < 8e6
-    assert _npages(pdf) == NPAGES == 11
+    assert _npages(pdf) == NPAGES == 12
 
 
 def _box_bc(layout="stage2"):
