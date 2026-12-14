@@ -22,6 +22,7 @@
 | Owen's additions | 68c6436 | PLAN §11 | folded in |
 | P0 cshell guard | 047a512 golden (job 9381026, rep 9381299) vs wip1 (9381218) | `runs_cshell/LWR_guard/` | PASS rtol 1e-6 (old code not bit-reproducible: deviation, PLAN §11) |
 | P2 cshell retarget | bf5104f | GPU 9381220: FD floor_L 1.8e-4, floor_K 1.2e-5; 1 mock test fixed after | pass (CPU suite 9381222 pending) |
+| P2b cshell ablation switches | 642b66b (`study/lwr-cshell-ablation`) | FD V/V0 1.3e-5, floor_K 5.9e-5, floor_L 8.9e-5 (9382674, 9383337); guard PASS (9382134); full suites 9383179 / 9382752 pending | pass (suites pending) |
 | STEP export (D7) | bf5104f | 9381468: MBB LW1 3.76 M → 200 k faces, STEP vol rel −1.3e-4, 5.3 min, 5.8 GB | pass |
 
 ## Jobs and agents in flight
@@ -31,6 +32,7 @@
 | developer (cshell ablation) | bf5104f → `study/lwr-cshell-ablation` | §11 A2 | 2026-12-14 | completion → merge, ablation rows (4 slots) |
 | 9381768 (array 1-3%3) | bf5104f | cshell default lightweight, 3 parts → `runs_cshell/LWR/default/<Part>` | 2026-12-14 | watch_jobs → check, launch sensitivity rows |
 | 9382491 (array 4-21%18) | bf5104f | cshell sensitivity: margin 0/0.05, filter 2.0/4.5, schedule B-only, caps ×2 (rows of `runs_cshell.csv`) | 2026-12-14 | watch_jobs → collect |
+| 9384215 (array 22-33%12) | 642b66b (ablation branch) | cshell ablation rows: uniform wall; taper 0 / 1.5 / 6 mm | 2026-12-14 11:15 | watcher → collect |
 | 9381028 / 9381041 | 047a512 | baseline CPU/GPU suites | 2026-12-14 | for comparison with 9381222 |
 
 ## Results so far
@@ -51,4 +53,5 @@ Compliance binds on all three; λ1 has slack. MBB solid differs from Abaqus by B
 |---|---|---|---|
 
 ## Known problems
+- Session restarted ~11:10 UTC; the dshell agent was auto-restarted; the cshell-ablation agent's report was lost (its commit 642b66b carries the results).
 - none yet

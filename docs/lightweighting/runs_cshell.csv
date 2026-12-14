@@ -20,3 +20,15 @@ schedBonly,mbb,"'grid.phases=[{""h_e"":0.4,""h_g"":0.1}]' 'filter.radius_mm=[3.0
 caps2x,cantilever,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
 caps2x,l_bracket,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
 caps2x,mbb,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
+uniformwall,cantilever,design.uniform_wall=true
+uniformwall,l_bracket,design.uniform_wall=true
+uniformwall,mbb,design.uniform_wall=true
+taper0,cantilever,design.taper_mm=0
+taper0,l_bracket,design.taper_mm=0
+taper0,mbb,design.taper_mm=0
+taper15,cantilever,design.taper_mm=1.5
+taper15,l_bracket,design.taper_mm=1.5
+taper15,mbb,design.taper_mm=1.5
+taper6,cantilever,design.taper_mm=6
+taper6,l_bracket,design.taper_mm=6
+taper6,mbb,design.taper_mm=6
