@@ -561,6 +561,21 @@ Otherwise `final_design.stl` is the original part and the report states the reas
 
 ---
 
+### 5.5 Lightweight mode at the requirements (default since 2026-12-14; `docs/lightweighting/PLAN.md`)
+
+The default `objective.type = "lightweight"` replaces the constant-mass problem of §5.1–5.4 by
+
+$$\min_{\xi}\; V(\xi)/V_0 \quad\text{s.t.}\quad g_c = \ln\frac{C}{c^*} + \ln(1+m) \le 0, \qquad g_\lambda = \ln(1+m) + \ln\lambda^* + \ln(\gamma\,\tilde\mu) \le 0,$$
+
+with no mass restoration (§7.2 is skipped) and no strength constraint. Here C = fᵀu, and λ₁ is the lowest positive linear buckling factor with no knock-down (κ_b = 1). The margin m is `requirements.margin` (0.02). By default the references are relative: c\* = C₀ and λ\* = λ₁,₀ of the solid, evaluated by the same pipeline on the same grid (each phase grid and the shifted grid has its own). `requirements.c_star_Nmm` and `lambda_star` set absolute values instead.
+
+**λ₁ constraint.** μ̃ = (Σ_j μ_j⁸)^{1/8} over the retained positive modes (§4.4(c)) is smooth but over-estimates μ₁ = 1/λ₁ by up to n^{1/8} when modes cluster. The normaliser γ = μ₁/μ̃ is taken from the previous iterate, geometrically damped by `requirements.lambda1_damping`, and held fixed in the gradient, so ∂g_λ = ∂μ̃/μ̃ (one adjoint, §6.4). γ μ̃ → μ₁ as the design settles. This is the eigenvalue analogue of the adaptive stress normalisation of §4.4(b).
+
+**Acceptance.** C ≤ c\* and λ₁ ≥ λ\* with m = 0 on the optimisation grid and on the ½h_e-shifted grid (exact λ₁ from the eigensolver), a positive mass saving 1 − V/V₀ > 0, and a mass-matched watertight export targeting V_opt. Otherwise the solid is kept with the reason. Stress is reported only, as λ_Y = σ_y/σ̄ and λ_S = σ_UTS/σ̄ (σ̄ = the 0.995 von Mises quantile, §4.4(b); PA11 σ_y 36.6 MPa, σ_UTS 48.3 MPa). `requirements.capacity = "P"` restores the earlier P/P₀ ≥ 1+m constraint (soft-min of strength and buckling, PLAN_lightweight), for comparison runs only.
+
+**DfAM defaults.** All DfAM features are off: no escape holes, no wall bias, no keep-outs, and v_min 0.8 mm (2 elements). The minimum wall t_min = 1.2 mm is a resolution floor, 3 elements of the finest analysis grid (h_e 0.4 mm). The printability values (1.5 mm, 0.2 mm, 3 mm, escape holes) remain available behind their keys.
+
+
 ## 6. Sensitivities
 
 ### 6.1 Principle and chain
