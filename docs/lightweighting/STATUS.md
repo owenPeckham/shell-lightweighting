@@ -12,6 +12,7 @@
 - Plan approved; D1 1.2 mm resolution floor; D2–D4 Claude's recommendations (FE 0.8 opt / 0.4 check for dshell; adaptive-normalised p-norm λ₁ for cshell; κ_b = 1 in constraints); D5 σ_y = 36.6 MPa, σ_UTS = 48.3 MPa; D6–D8 as recommended (Owen, 2026-12-14).
 - Slurm slot cap raised to **24 for this study** (Owen, 2026-12-14): dshell agent 8, cshell-ablation agent 4, main 12. (`job_budget.sh` still reports against 8.)
 - Owen's additions A1–A5 (PLAN §11), 2026-12-14.
+- Slot cap raised to **36** (Owen, 2026-12-14 10:45 UTC): dshell agent 12, cshell-ablation agent 4, main 20.
 - Guard tolerance rtol 1e-6 for cshell (Claude, 2026-12-14, provisional): old code not bit-reproducible.
 
 ## Gates and code state
@@ -29,6 +30,7 @@
 | developer (dshell) | d66c538 → `study/lwr-dshell` | P0, P1, P3 dshell + §11 | 2026-12-14 | completion notification → merge, P4 (8 slots) |
 | developer (cshell ablation) | bf5104f → `study/lwr-cshell-ablation` | §11 A2 | 2026-12-14 | completion → merge, ablation rows (4 slots) |
 | 9381768 (array 1-3%3) | bf5104f | cshell default lightweight, 3 parts → `runs_cshell/LWR/default/<Part>` | 2026-12-14 | watch_jobs → check, launch sensitivity rows |
+| 9382491 (array 4-21%18) | bf5104f | cshell sensitivity: margin 0/0.05, filter 2.0/4.5, schedule B-only, caps ×2 (rows of `runs_cshell.csv`) | 2026-12-14 | watch_jobs → collect |
 | 9381028 / 9381041 | 047a512 | baseline CPU/GPU suites | 2026-12-14 | for comparison with 9381222 |
 
 ## Results so far

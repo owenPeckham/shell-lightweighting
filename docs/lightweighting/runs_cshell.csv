@@ -2,3 +2,21 @@ name,part,overrides
 default,cantilever,
 default,l_bracket,
 default,mbb,
+margin0,cantilever,requirements.margin=0
+margin0,l_bracket,requirements.margin=0
+margin0,mbb,requirements.margin=0
+margin005,cantilever,requirements.margin=0.05
+margin005,l_bracket,requirements.margin=0.05
+margin005,mbb,requirements.margin=0.05
+filt20,cantilever,"'filter.radius_mm=[2.667,2.0,2.5]'"
+filt20,l_bracket,"'filter.radius_mm=[2.667,2.0,2.5]'"
+filt20,mbb,"'filter.radius_mm=[2.667,2.0,2.5]'"
+filt45,cantilever,"'filter.radius_mm=[6.0,4.5,2.5]'"
+filt45,l_bracket,"'filter.radius_mm=[6.0,4.5,2.5]'"
+filt45,mbb,"'filter.radius_mm=[6.0,4.5,2.5]'"
+schedBonly,cantilever,"'grid.phases=[{""h_e"":0.4,""h_g"":0.1}]' 'filter.radius_mm=[3.0]' 'optimiser.max_iter=[80]' 'capacity.stress_p=[8]' 'capacity.softmin_beta=[12]'"
+schedBonly,l_bracket,"'grid.phases=[{""h_e"":0.4,""h_g"":0.1}]' 'filter.radius_mm=[3.0]' 'optimiser.max_iter=[80]' 'capacity.stress_p=[8]' 'capacity.softmin_beta=[12]'"
+schedBonly,mbb,"'grid.phases=[{""h_e"":0.4,""h_g"":0.1}]' 'filter.radius_mm=[3.0]' 'optimiser.max_iter=[80]' 'capacity.stress_p=[8]' 'capacity.softmin_beta=[12]'"
+caps2x,cantilever,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
+caps2x,l_bracket,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
+caps2x,mbb,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
