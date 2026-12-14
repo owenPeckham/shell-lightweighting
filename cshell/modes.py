@@ -154,10 +154,16 @@ def distortion_setup(seg_path, part, xc, h_sec: float, rho=None, log=print):
 # ---------------------------------------------------------------------------------------------------------------------
 # extraction (GPU path: the optimiser's model)
 # ---------------------------------------------------------------------------------------------------------------------
-def _case(model, fe, rho_dense, cav, nbc, n: int, max_points: int, rng_seed: int = 0, dset: dict | None = None) -> dict:
-    """Modes of one FE evaluation `fe` (model.fe holds its factor and ρ̂): λ, energy shares, tags, surface points."""
+def _case(model, fe, rho_dense, cav, nbc, n: int, max_points: int, rng_seed: int = 0, seg=None, part=None,
+          rho_solid=None, log=print) -> dict:
+    """Modes of one FE evaluation `fe` (model.fe holds its factor and ρ̂): λ, energy shares, tags, surface points.
+    seg/part: segmentation for the distortion tag (distortion_setup; mapped on this evaluation's active set)."""
     from .fe_sparse import _host
     g = model.grid_fe
+    ed = np.asarray(g.elem_dense)                       # the active set of this evaluation (rebuilt per design)
+    xc = np.asarray(model.origin, float)[None, :] + model.h_e * (np.stack(np.unravel_index(ed, model.elem_shape), 1) + 0.5)
+    dset = distortion_setup(seg, part, xc, model.h_e,
+                            rho=None if rho_solid is None else np.asarray(rho_solid).reshape(-1)[ed], log=log)
     mu = np.asarray(fe.get("mu_all") or [], float)
     modes = fe.get("modes")
     m = min(n, mu.size, 0 if modes is None else int(modes.shape[1]))
@@ -194,7 +200,7 @@ def _case(model, fe, rho_dense, cav, nbc, n: int, max_points: int, rng_seed: int
     ijk = np.stack(np.unravel_index(sn, model.node_shape), 1)
     xyz = (np.asarray(model.origin, float)[None, :] + model.h_e * ijk).astype(np.float32)
     phi_p = np.stack([p[act] for p in phis]).astype(np.float32) if phis else np.zeros((0, len(sn), 3), np.float32)
-    return dict(rows=rows, xyz=xyz, phi=phi_p, n_retained=int(mu.size), converged=bool(fe.get("eig_converged", True)),
+    return dict(rows=rows, xyz=xyz, phi=phi_p, n_retained=int(mu.size), converged=bool(fe.get("eig_converged", True)), dset=dset,
                 eig_iters=int(fe.get("eig_iters", 0)))
 
 
@@ -245,16 +251,15 @@ def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str 
         t_min = float(cfg["manufacturing"]["t_min_mm"])
         dv, db = 3.0 * t_min, float(cfg["capacity"]["exclude_bc_mm"])
         nbc = bc_mask(model.fixed, model.h_e, db).reshape(-1)
-        ed = np.asarray(model.grid_fe.elem_dense)
-        xc = np.asarray(model.origin, float)[None, :] + model.h_e * (np.stack(np.unravel_index(ed, model.elem_shape), 1) + 0.5)
-        dset = distortion_setup(seg, cfg.get("name"), xc, model.h_e, rho=np.asarray(rho_s).reshape(-1)[ed], log=log)
         out = {}
         for case, rho in (("solid", rho_s), ("final", rho_d)):
             cav = cavity_mask(rho, rho_s).reshape(model.elem_shape) if case == "final" else \
                 np.zeros(model.elem_shape, bool)
             near = near_mask(cav, model.h_e, dv)
             fe = model.fe_eval(rho, st_t, base, base["c"])
-            out[case] = _case(model, fe, rho, near, nbc, n, max_points, dset=dset)
+            out[case] = _case(model, fe, rho, near, nbc, n, max_points, seg=seg, part=cfg.get("name"), rho_solid=rho_s,
+                              log=log)
+            dset = out[case].pop("dset")
             out[case].update(cavity_elements=int(cav.sum()), C=float(fe["C"]))
             log(f"[modes] {case}: " + "; ".join(f"λ{r['j']} {r['lam']:.5g} ({r['label']}, D {r['D'] if r['D'] is None else round(r['D'], 3)}, E_v {r['void_share']:.0%}, "
                                                 f"V_v {r['vol_share']:.0%}, {r['bc_share']:.0%} near BCs)" for r in out[case]["rows"]))
