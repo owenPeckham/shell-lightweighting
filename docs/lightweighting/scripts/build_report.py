@@ -50,7 +50,6 @@ CSHELL_RUNS = [  # name, group, short label, description
     ("margin005", "margin", "m = 0.05", "requirements.margin = 0.05"),
     ("schedBonly", "schedule", "phase B only", "no 0.8 mm phase: 80 iterations at h_e 0.4 mm"),
     ("caps2x", "schedule", "caps ×2", "iteration caps doubled (max_iter [120,160,80], 50 per growth step)"),
-    ("uniformwall", "ablation", "uniform wall, d = 0", "one scalar wall t, inward only (d = 0); infeasible by physics"),
     ("uniformwall2", "ablation", "uniform wall (d_u, a_u)", "two scalars: uniform outward offset d_u and inner offset a_u"),
     ("taper0", "taper", "taper 0 mm", "hard solid-to-hollow step"),
     ("taper15", "taper", "taper 1.5 mm", "taper length 1.5 mm"),
@@ -72,11 +71,6 @@ DSHELL_RUNS = [
     ("jointk32", "old", "joint_k 3.2 (first pass)", "first pass, shared wall, segmentation.joint_k = 3.2"),
     ("minreg0001", "old", "min_region 0.001 (first pass)", "first pass, shared wall, min_region_fraction = 0.001"),
     ("minreg0004", "old", "min_region 0.004 (first pass)", "first pass, shared wall, min_region_fraction = 0.004"),
-    ("rw_default", "record", "per-region, k = 0 defect", "RECORD ONLY: first per-region matrix (a123e57); k = 0 was not optimised when the screen predicted no feasible k, so solid-kept results are superseded by rw2_*"),
-    ("rw_jointk08", "record", "rw joint_k 0.8 (record)", "record only (k = 0 defect), joint_k 0.8"),
-    ("rw_jointk32", "record", "rw joint_k 3.2 (record)", "record only (k = 0 defect), joint_k 3.2"),
-    ("rw_minreg0001", "record", "rw min_region 0.001 (record)", "record only (k = 0 defect), min_region_fraction 0.001"),
-    ("rw_minreg0004", "record", "rw min_region 0.004 (record)", "record only (k = 0 defect), min_region_fraction 0.004"),
 ]
 D_MAIN, D_UNIF = "rw2_default", "rw_uniform"
 MASS_REF = {"Cantilever": 63.5, "L-bracket": 43.7, "MBB": 88.8}   # g, Owen (PLAN §13 C3), tolerance 1 %
@@ -552,7 +546,7 @@ def walls_table(runs):
     h = ['<table class="tbl"><thead><tr><th>Part</th><th>Variant</th><th>Decision</th><th class="n">Saving</th><th class="n">c/c* opt / check</th>'
          '<th class="n">λ1/λ* opt / check</th><th class="n">walls min / median / max mm</th><th class="n">hollow regions</th></tr></thead><tbody>']
     rows = [("default", "shared wall, step cells (first pass, 3bbe905)"), ("rw_sharedwall", "shared wall, smooth cells (a123e57)"),
-            (D_MAIN, "per-region walls, k = 0 fix (ec50e7d)"), ("rw_default", "per-region walls, k = 0 defect (record, a123e57)")]
+            (D_MAIN, "per-region walls, k = 0 fix (ec50e7d)")]  # first per-region matrix (k = 0 defect) deleted 2026-12-14; numbers in STATUS.md
     for part in PARTS:
         for i, (run, lab) in enumerate(rows):
             e = runs[f"dshell|{run}|{part}"]
