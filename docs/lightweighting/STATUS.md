@@ -87,7 +87,7 @@ cshell uniformwall2 (two scalars d_u, a_u; ablation branch 459b313/012d303; jobs
 
 ## Per-region walls (PLAN §13), first matrix 9397173 @ a123e57 [measured]
 FD (coarse L-bracket, 15 regions): ∂V 1.1e-4, ∂ln c 1.1e-4, ∂ln λ1 (exact, with adjoint) 6.3e-5, aggregate 7.2e-5; dshell suite 23/23, constant_mass guard identical (9397174/5). L-bracket rw_default 3.98 % (walls 1.27/1.58/2.01 mm, 15 hollow; c/c* 0.980/0.985, λ1/λ* 1.41/1.10) vs shared wall 3.44 %. Cantilever and MBB were solid kept, BUT k = 0 was never optimised there (ranking by least violation), while rw_jointk08 MBB saved 5.96 % at k = 0. Fixed (always optimise k = 0, PLAN §3.3; ec50e7d). 15 rows rerun as rw2_* (array 9401756). The rw_* dirs are kept as a record.
-Merged into the study branch: walls (3a9a712), cshell report (conflicts resolved), ablation (ee7d7b7). Suites on ee7d7b7: CPU 9401782, GPU 9401783, dshell 9401784.
+Merged into the study branch: walls (3a9a712), cshell report (conflicts resolved), ablation (ee7d7b7). Suites on ee7d7b7: cshell CPU 9401782 pass (no F/E); dshell 9402027 22 passed + 1 test-harness failure (test_walls `_out()` made a new mkdtemp per call), fixed and test_walls 5/5 passed (9404669); cshell GPU 9401783 running.
 
 ## Known problems
 - cshell `summary.json` `governing` in lightweight runs was the old strength/buckling soft-min label ("buckling" while c binds). Fixed for future runs (governing = binding requirement); the report derives it from c/c* and λ1/λ*.
