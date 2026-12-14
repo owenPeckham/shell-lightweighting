@@ -34,7 +34,17 @@
 | 9381028 / 9381041 | 047a512 | baseline CPU/GPU suites | 2026-12-14 | for comparison with 9381222 |
 
 ## Results so far
-Bulk outputs: `runs_cshell/LWR_*`, `runs_dshell/LWR_*` (symlinks to `/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/`).
+Bulk outputs: `runs_cshell/LWR*`, `runs_dshell/LWR*` (symlinks to `/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/`).
+
+cshell default lightweight, array 9381768 @ bf5104f, `runs_cshell/LWR/default/<Part>/` [measured]:
+
+| Part | Decision | Mass saving | c/c* opt / shift | λ1/λ* opt / shift | c0 (N·mm) vs Abaqus | λ1,0 vs Abaqus | yield factor (solid) | min / median wall | time, peak GPU |
+|---|---|---|---|---|---|---|---|---|---|
+| Cantilever | accepted | 6.8 % | 0.9804 / 0.9811 | 1.728 / 1.729 | 158.92 vs 159.76 | 3.282 vs 3.19 | 10.34 (8.98) | 1.195 / 1.970 | 25.5 min, 20.8 GiB |
+| L-bracket | accepted | 10.7 % | 0.9804 / 0.9812 | 1.245 / 1.245 | 842.14 vs 844.57 | 9.917 vs 10.32 | 2.71 (2.65) | 1.197 / 1.835 | 22.7 min, 14.0 GiB |
+| MBB | accepted | 19.1 % | 0.9804 / 0.9814 | 1.140 / 1.138 | 85.70 vs 63.05 | 7.348 vs 12.12 | 18.15 (13.34) | 1.198 / 2.052 | 32.7 min, 25.3 GiB |
+
+Compliance binds on all three; λ1 has slack. MBB solid differs from Abaqus by BC (Abaqus: floor contact under the central feet; tools: bolt holes only). The P-based PR #4 savings were 2.4 / 3.9 / 14.9 %.
 
 ## Pilot timings and budget used
 | Case | Wall time | Resources | Slots used / cap |
