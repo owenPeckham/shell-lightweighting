@@ -1,5 +1,5 @@
 {
- "Cantilever": "examples/dshell/runs/Cantilever",
- "L-bracket": "examples/dshell/runs/L-bracket",
- "MBB": "examples/dshell/runs/MBB"
+ "Cantilever": "/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/runs_dshell/LWR/default/Cantilever",
+ "L-bracket": "/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/runs_dshell/LWR/default/L-bracket",
+ "MBB": "/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/runs_dshell/LWR/default/MBB"
 }

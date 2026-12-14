@@ -60,6 +60,12 @@ cshell default lightweight, array 9381768 @ bf5104f, `runs_cshell/LWR/default/<P
 
 Compliance binds on all three; λ1 has slack. MBB solid differs from Abaqus by BC (Abaqus: floor contact under the central feet; tools: bolt holes only). The P-based PR #4 savings were 2.4 / 3.9 / 14.9 %.
 
+dshell matrix, array 9385748 @ 3bbe905 (18/18 COMPLETED, 7–42 min, 2.5–12 GB) [measured]:
+- Cantilever, MBB: solid kept in every variant (default, uniform, joint_k 0.8/3.2, min_region_fraction 0.001/0.004). Rigorous for the uniform shell: at the wall where V/V0 = 1.000, c/c* = 0.988 (Cantilever) and 1.064 (MBB) > 1/1.02, and c falls monotonically with s, so no mass-saving uniform shell is feasible. Region-set screens show the same trend (ln–ln fits).
+- L-bracket: 3.39 % saving in every variant (winner k = 0, uniform shell, s = 1.685 mm), c/c* 0.980 / 0.986, λ1/λ* 1.695 / 1.690 (opt / 0.4 mm check); first mode local (80 % energy near voids).
+- Segmentation sensitivity: no effect on the decision (all variants pick k = 0 or solid).
+Region map rerun with the study dshell segmentation: 38 part-runs, area sums vs summary ≤ 1.7e-4.
+
 ## Pilot timings and budget used
 | Case | Wall time | Resources | Slots used / cap |
 |---|---|---|---|

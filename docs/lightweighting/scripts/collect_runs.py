@@ -74,6 +74,22 @@ def run_row(tool, snap, log):
                wall_min=g(S, "export", "wall", "min"), wall_median=g(S, "export", "wall", "median"),
                peak_gpu_gib=g(S, "peak", "gpu_gib"), peak_host_gib=g(S, "peak", "host_gib"),
                history=os.path.exists(os.path.join(rd, "history.csv")))
+    if "lightweight result" in S:                       # dshell summary.json layout
+        L, C = S.get("lightweight result") or {}, S.get("constraints (final design)") or {}
+        Q, T = S.get("requirements") or {}, S.get("strength (reported only, not a constraint)") or {}
+        Rf = S.get("reference solid") or {}
+        modes = (Q.get("c* mode / lambda* mode") or [None, None])
+        row.update(accepted=L.get("accepted", (S.get("decision") or {}).get("outcome", "").startswith("HOLLOW")),
+                   reason=g(S, "decision", "reason"), mass_saving=L.get("mass saving", 0.0),
+                   c_ratio_opt=C.get("c/c* (opt grid)"), lam1_ratio_opt=C.get("lambda1/lambda* (opt grid)"),
+                   c_ratio_check=C.get("c/c* (check grid)"), lam1_ratio_check=C.get("lambda1/lambda* (check grid)"),
+                   c_star=Q.get("c* (opt grid) N mm"), lam_star=Q.get("lambda* (opt grid)"), c_star_mode=modes[0],
+                   lam_star_mode=modes[1], C0=Rf.get("c0 N mm"), lam1_0=Rf.get("lambda1_0"),
+                   yield_factor=T.get("final yield factor"), strength_factor=T.get("final strength factor"),
+                   yield_factor0=T.get("solid yield factor sigma_y/sigma_bar"),
+                   strength_factor0=T.get("solid strength factor sigma_UTS/sigma_bar"),
+                   design=C.get("final design") or "solid", first_mode_tag=C.get("first-mode tag"),
+                   wall_min=(L.get("design k / wall s mm") or [None, None])[1] if L.get("accepted") else None)
     row.update(sacct(jid))
     return row
 
