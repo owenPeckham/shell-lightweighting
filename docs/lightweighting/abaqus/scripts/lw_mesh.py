@@ -59,6 +59,17 @@ def tessellate_step(path, smax=0.4):
     return m, dict(n_volumes=len(vols), volume_geom_mm3=vgeo)
 
 
+def pad_area_surface(m, G, band=None):
+    """area of the source surface's upward faces inside the pad footprints, within band of the pad plane (as the mesh selection)"""
+    band = 0.6 * G['h_TO'] if band is None else band
+    c, n, a = m.triangles_center, m.face_normals, m.area_faces
+    v = m.vertices[m.faces]
+    inf = np.zeros(len(c), bool)
+    for (x0, x1, y0, y1) in G['pads']:
+        inf |= ((v[:, :, 0] > x0 - 1e-3) & (v[:, :, 0] < x1 + 1e-3) & (v[:, :, 1] > y0 - 1e-3) & (v[:, :, 1] < y1 + 1e-3)).all(1)
+    return float(a[inf & (n[:, 2] > 0.9) & (np.abs(c[:, 2] - G['zpad']) < band)].sum())
+
+
 def validate(m):
     """S0 checks of a closed (multi-shell) surface; orients it so the outer shell has positive volume."""
     shells = m.split(only_watertight=False)
@@ -184,6 +195,7 @@ def main():
     if s0.get('volume_ref_mm3'):
         s0['volume_rel_err'] = s0['volume_mm3'] / s0['volume_ref_mm3'] - 1
     s0['pass'] = bool(s0['ok_topology'] and abs(s0.get('volume_rel_err', 0.0)) <= 0.005)
+    s0['pad_area_src_mm2'] = pad_area_surface(m, G)
     info['S0'] = s0
     print('S0', json.dumps({k: v for k, v in s0.items() if k != 'bbox'}, default=float), flush=True)
     if a.check_only or not s0['pass']:
@@ -329,7 +341,11 @@ def main():
         info['feet_bbox'] = [X[sets['FEET_FACES']].min(0).tolist(), X[sets['FEET_FACES']].max(0).tolist()]
         info['zmin_all'] = float(X[:, 2].min())
     info['S1_gate']['sets_nonempty'] = all(len(v) for v in sets.values())
-    info['S1_gate']['pad_area_1pct'] = abs(pad_area / G['pad_area'] - 1) <= 0.01
+    # pad: the mesh must reproduce the source surface's pad (+-1 %); the deviation from the nominal footprint (exported
+    # surfaces round the pad edges by ~0.1-0.2 mm) is reported only: the load is exactly P0 (p = P0 / A_selected)
+    info['pad_area_rel_nominal'] = pad_area / G['pad_area'] - 1
+    info['pad_area_rel_src'] = pad_area / s0['pad_area_src_mm2'] - 1
+    info['S1_gate']['pad_area_vs_src_1pct'] = abs(info['pad_area_rel_src']) <= 0.01
     info['S1_pass'] = bool(all(v for v in info['S1_gate'].values() if v is not None))
     # ---- deck text: A5 a5_mesh.py (coupling support, floor = contact, no probe), copied
     L = []
