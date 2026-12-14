@@ -46,7 +46,7 @@ HIST_COLS = ["start", "it", "phase", "growth_step", "R_k", "J", "K_K0", "P_P0", 
              "closed_frac", "hollow_allowed_frac", "governing", "lam_ratio", "G_s", "max_dxi", "max_dxi_raw", "move",
              "n_restore", "eig_iters", "eig_converged", "active_dof", "fe_engine", "t_geometry", "t_fe", "t_R", "t_mma",
              "t_pull", "t_mmasub", "t_restore", "t_upload", "t_iter", "gpu_mem_GiB", "gpu_peak_GiB", "host_peak_GiB",
-             "c_norm", "sliver_w", "stress_p", "beta", "V_V0", "g_max"]
+             "c_norm", "sliver_w", "stress_p", "beta", "V_V0", "g_max", "c_ratio", "lam1_ratio", "lam_gamma"]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -359,7 +359,9 @@ class PhaseModel:
         cons = tuple(o.get("constraints", ())) if typ == "compliance" else ()
         if not cap["buckling"]:
             cons = tuple(x for x in cons if x != "buckling")
-        if typ == "weighted" and (lw or o.get("floors_as_constraints", False)):   # §8: K/K0 ≥ f_K, P/P0 ≥ f_P (MMA)
+        if lw:                                     # docs/lightweighting: c ≤ c*/(1+m), λ1 ≥ (1+m)λ*; no strength
+            cons = ("floor_K", "floor_L")
+        elif typ == "weighted" and o.get("floors_as_constraints", False):   # §8: K/K0 ≥ f_K, P/P0 ≥ f_P (MMA)
             cons = ("floor_K",) + (("floor_P",) if w_P > 0 else ())
             if w_P > 0 and o.get("floor_strength") is not None:     # σ_PN/σ_PN0 ≤ 1/f_S
                 cons += ("floor_S",)
@@ -443,6 +445,12 @@ class PhaseModel:
                    eig_converged=bk.converged if bk else True, quantile=ev.parts["stress"].quantile,
                    sigma_pn=ev.sigma_pn, modes=bk.modes if bk else None, primal=ev.parts["primal"], rho_active=r,
                    g={}, dg={}, K_K0=np.nan, P_P0=np.nan, lamB_ratio=np.nan, sig_ratio=np.nan)
+        mu1 = float(bk.mu[0]) if bk is not None and len(bk.mu) and bk.mu[0] > 0 else 0.0   # most critical first
+        out.update(mu1=mu1, lam1=1.0 / mu1 if mu1 > 0 else np.inf, c_ratio=np.nan, lam1_ratio=np.nan,
+                   mu_all=None if bk is None else [float(x) for x in bk.mu])
+        if base is not None and "c_star" in base:          # docs/lightweighting: c/c*, λ1/λ* (raw λ1, κ_b = 1)
+            out["c_ratio"] = ev.C / base["c_star"]
+            out["lam1_ratio"] = out["lam1"] / base["lam_star"]
         if base is not None:                               # §8: floors K/K0 ≥ f_K, P/P0 ≥ f_P as g ≤ 0
             o = self.ctx.cfg["objective"]
             out["K_K0"] = base["C0"] / ev.C
@@ -451,10 +459,14 @@ class PhaseModel:
                 out["lamB_ratio"] = ev.lam_b / base["lam_b0"]
             if np.isfinite(base.get("lam_s0", np.nan)):
                 out["sig_ratio"] = base["lam_s0"] / ev.lam_s * (base.get("c", 1.0) / c_norm)   # σ_PN/σ_PN0 (same c)
-            f_K, f_P = ccfg.floors(self.ctx.cfg)          # weighted: floor_*; lightweight: lw_margin_*
-            if "floor_K" in st.constraints:
-                out["g"]["floor_K"] = float(np.log(ev.C / base["C0"]) + np.log(f_K))
+            f_K, f_P = ccfg.floors(self.ctx.cfg)          # weighted: floor_*; lightweight: 1 + requirements.margin
+            if "floor_K" in st.constraints:                # lightweight: c* (relative: = C0) in place of C0
+                out["g"]["floor_K"] = float(np.log(ev.C / base.get("c_star", base["C0"])) + np.log(f_K))
                 out["dg"]["floor_K"] = ev.parts["dC"] / ev.C
+            if "floor_L" in st.constraints and ev.mu_tilde > 0:   # ln(1+m) + ln λ* + ln(γ μ̃) ≤ 0, γ = μ1/μ̃ held
+                gam = float(base.get("lam_gamma", 1.0))      # fixed (adaptive p-norm normalisation, PLAN D3)
+                out["g"]["floor_L"] = float(np.log(f_P) + np.log(base["lam_star"]) + np.log(gam * ev.mu_tilde))
+                out["dg"]["floor_L"] = ev.parts["dlnmu"]
             if "floor_P" in st.constraints:
                 out["g"]["floor_P"] = float(np.log(f_P) - np.log(ev.lam / base["lam0"]))
                 out["dg"]["floor_P"] = -ev.parts["dlnlam"]
@@ -477,8 +489,13 @@ class PhaseModel:
         b0 = self.fe_eval(self.rho0, st, None, 1.0)
         c = b0["quantile"] / b0["sigma_pn"] if np.isfinite(b0["quantile"]) else 1.0
         b = self.fe_eval(self.rho0, st, None, c)
-        return dict(C0=b["C"], lam0=b["lam"], sigma_pn0=b["sigma_pn"], mu0=b["mu_tilde"], c=c, lam_s0=b["lam_s"],
-                    lam_b0=b["lam_b"], governing0=b["governing"])
+        out = dict(C0=b["C"], lam0=b["lam"], sigma_pn0=b["sigma_pn"], mu0=b["mu_tilde"], c=c, lam_s0=b["lam_s"],
+                   lam_b0=b["lam_b"], governing0=b["governing"])
+        if ccfg.is_lightweight(self.ctx.cfg):              # docs/lightweighting: c*, λ* (relative: this grid's solid)
+            out.update(mu1_0=b["mu1"], lam1_0=b["lam1"], quantile0=b["quantile"],
+                       **ccfg.requirement_refs(self.ctx.cfg, b["C"], b["mu1"]))
+            out["lam_gamma0"] = b["mu1"] / b["mu_tilde"] if b["mu_tilde"] > 0 else 1.0
+        return out
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -678,9 +695,20 @@ def evaluate(ctx: Context, xi, phase: int, shift=None, D_comp: float | None = No
             V = model.dm.volume(model.dm.forward(xi[:nv], xi[nv:], as_built=False))
             tol = ccfg.feasibility_log_tol(cfg)
             K, P = base["C0"] / fe["C"], fe["P_P0"]
-            if lw:                                # acceptance: no shortfall allowed (the optimiser's margins > 1)
-                floors = dict(K=bool(K >= 1.0), P=bool(P >= 1.0))
+            extra = {}
+            if lw:                                # acceptance (docs/lightweighting R3): c ≤ c*, λ1 ≥ λ*, margin 0
+                floors = dict(c=bool(fe["c_ratio"] <= 1.0), lam1=bool(fe["lam1_ratio"] >= 1.0))
                 fe["J"] = 1.0 - V / model.V0
+                m = cfg["material"]
+                sb, sb0 = fe["quantile"], base["quantile0"]   # σ̄: 0.995 quantile of von Mises (THEORY §4.4(b))
+                extra = dict(c_ratio=fe["c_ratio"], lam1_ratio=fe["lam1_ratio"], lam1=fe["lam1"],
+                             lam1_0=base["lam1_0"], c_star=base["c_star"], lam_star=base["lam_star"],
+                             c_star_mode=base["c_star_mode"], lam_star_mode=base["lam_star_mode"],
+                             margin=float((cfg.get("requirements") or {}).get("margin", 0.02)),
+                             sigma_bar=sb, sigma_bar0=sb0, yield_factor=m["yield_MPa"] / sb,
+                             strength_factor=m["uts_MPa"] / sb, yield_factor0=m["yield_MPa"] / sb0,
+                             strength_factor0=m["uts_MPa"] / sb0,
+                             buckling_mu=[float(x) for x in (fe.get("mu_all") or [])])
             else:
                 floors = dict(K=bool(np.log(K) >= np.log(o["floor_stiffness"]) - tol),
                               P=bool(st.w_P == 0 or np.log(P) >= np.log(o["floor_capacity"]) - tol))
@@ -695,7 +723,7 @@ def evaluate(ctx: Context, xi, phase: int, shift=None, D_comp: float | None = No
                         floor_S=o.get("floor_strength"),
                         floor_B=o.get("floor_buckling"), governing=fe["governing"],
                         g=dict(fe["g"]), C=fe["C"], C0=base["C0"], lam=fe["lam"], lam0=base["lam0"], V=V,
-                        V0=model.V0, h_e=model.h_e, origin=np.asarray(model.origin).tolist(), phase=ph)
+                        V0=model.V0, h_e=model.h_e, origin=np.asarray(model.origin).tolist(), phase=ph, **extra)
         cons = ("buckling", "strength") if cfg["capacity"]["buckling"] else ("strength",)
         st = dataclasses.replace(model.settings(1.0), objective="compliance", constraints=cons,
                                  buckling=bool(cfg["capacity"]["buckling"]))
@@ -811,6 +839,7 @@ class Run:
         gr = rs.growth or {}
         none = np.zeros(0)
         np.savez(self._ckpt_path(rs), xi=rs.xi, phase=rs.phase, it=rs.it, c_norm=rs.c_norm,
+                 lam_gamma=np.nan if getattr(self, "lam_gamma", None) is None else self.lam_gamma,
                  s_J=np.nan if rs.s_J is None else rs.s_J, D_comp=rs.D_comp, hours_used=rs.hours_used,
                  rng=np.random.default_rng(self.cfg["optimiser"]["seed"]).bit_generator.state["state"]["state"],
                  hollow=none if rs.hollow is None else rs.hollow, has_growth=bool(rs.growth),
@@ -829,6 +858,8 @@ class Run:
         if not files:
             return None
         z = np.load(files[-1])
+        lg = float(z["lam_gamma"]) if "lam_gamma" in z.files else np.nan
+        self.lam_gamma = None if np.isnan(lg) else lg
         opt = {k[4:]: z[k] for k in z.files if k.startswith("opt_")}
         sJ = float(z["s_J"])
         hollow = growth = None
@@ -872,6 +903,8 @@ class Run:
         rho = model.dm.rho(sab)
         t_geo = time.time() - t0
         base_c = dict(base)
+        if "lam_star" in base:                                   # λ1 p-norm normaliser of this iterate (held fixed)
+            base_c["lam_gamma"] = getattr(self, "lam_gamma", base.get("lam_gamma0", 1.0))
         if st.objective == "weighted" and st.w_P > 0:            # λ0 with the current c (strength ∝ 1/c)
             from .objective import capacity
             lam_s0 = self.cfg["material"]["strength_MPa"] / (c_norm * base["sigma_pn0"])
@@ -956,6 +989,12 @@ class Run:
                     self.log(f"[cshell] phase {ph} solid: C0 {base['C0']:.4f} N·mm, K0 {ctx.F @ ctx.F / base['C0']:.2f} "
                              f"N/mm, λ_s0 {base['lam_s0']}, λ_b0 {base['lam_b0']}, c {base['c']:.3f}")
                 c_norm = base["c"] if rs.it == 0 or ph != rs.phase else rs.c_norm
+                if "lam_star" in base:                           # γ: the solid's μ1/μ̃ at a phase start, else resumed
+                    if rs.it == 0 or ph != rs.phase or getattr(self, "lam_gamma", None) is None:
+                        self.lam_gamma = base["lam_gamma0"]
+                    self.log(f"[cshell] phase {ph} requirements: c* {base['c_star']:.4f} N·mm ({base['c_star_mode']}), "
+                             f"λ* {base['lam_star']:.4g} ({base['lam_star_mode']}); solid λ1 {base['lam1_0']:.4g}, "
+                             f"γ0 {self.lam_gamma:.4f}")
                 cons = list(st0.constraints)
 
                 def vol(x):
@@ -1125,12 +1164,17 @@ class Run:
                     prev_modes = fe["modes"]
                     if st.objective == "weighted" and st.w_P > 0 and np.isfinite(fe["quantile"]):
                         c_norm = float(np.sqrt(c_norm) * np.sqrt(fe["quantile"] / fe["sigma_pn"]))   # Le et al. (2010)
+                    if "lam_star" in base and fe.get("mu1", 0) > 0 and fe["mu_tilde"] > 0:   # PLAN D3: γ → μ1/μ̃
+                        d = float((cfg.get("requirements") or {}).get("lambda1_damping", 0.5))
+                        self.lam_gamma = float(self.lam_gamma ** d * (fe["mu1"] / fe["mu_tilde"]) ** (1.0 - d))
                     if hasattr(optimiser, "note_objective"):
                         optimiser.note_objective(fe["J"])
                     hours = hours0 + (time.time() - self.t_begin) / 3600
                     row = dict(start=self.start, it=it, phase=ph, growth_step=(gr["step"] - 1) if gr else -1,
                                R_k=gr["R_k"] if gr else np.nan, J=fe["J"], K_K0=base["C0"] / fe["C"],
                                P_P0=fe.get("P_P0", np.nan), lamB_ratio=fe.get("lamB_ratio", np.nan),
+                               c_ratio=fe.get("c_ratio", np.nan), lam1_ratio=fe.get("lam1_ratio", np.nan),
+                               lam_gamma=fe.get("base_c", {}).get("lam_gamma", np.nan),
                                sig_ratio=fe.get("sig_ratio", np.nan), mass_err=mass_err, closed_frac=closed_frac,
                                hollow_allowed_frac=hollow_frac, governing=fe["governing"],
                                lam_ratio=fe["lam"] / fe["base_c"]["lam0"] if st.objective == "weighted" and st.w_P > 0

@@ -609,9 +609,14 @@ def p_summary(R):
         v = S.get(key)
         if isinstance(v, dict):
             if v.get("objective") == "lightweight":        # PLAN_lightweight: J = mass saving 1 - V/V0
-                lines.append(f"{lab:15s} mass saving {_fmt(v.get('J'))} (V/V0 {_fmt(v.get('V_V0'))})  K/K0 "
-                             f"{_fmt(v.get('K_K0'))}  P/P0 {_fmt(v.get('P_P0'))}  governing {v.get('governing')}  "
-                             f"feasible {v.get('feasible')}   (accept: K/K0 >= 1, P/P0 >= 1)")
+                lines.append(f"{lab:15s} mass saving {_fmt(v.get('J'))} (V/V0 {_fmt(v.get('V_V0'))})  c/c* "
+                             f"{_fmt(v.get('c_ratio'))}  lam1/lam* {_fmt(v.get('lam1_ratio'))}  feasible "
+                             f"{v.get('feasible')}   (accept: c/c* <= 1, lam1/lam* >= 1)")
+                lines.append(f"{'':15s} c* {_fmt(v.get('c_star'))} N.mm ({v.get('c_star_mode')}), lam* "
+                             f"{_fmt(v.get('lam_star'))} ({v.get('lam_star_mode')}), lam1 {_fmt(v.get('lam1'))}; "
+                             f"reported only: yield factor {_fmt(v.get('yield_factor'))} (solid "
+                             f"{_fmt(v.get('yield_factor0'))}), strength factor {_fmt(v.get('strength_factor'))} "
+                             f"(solid {_fmt(v.get('strength_factor0'))}), K/K0 {_fmt(v.get('K_K0'))}")
             elif v.get("objective") == "weighted":         # §8: the run's own objective, ln K/K0 kept separate
                 lines.append(f"{lab:15s} J {_fmt(v.get('J'))} (weighted)  ln K/K0 {_fmt(v.get('J_K'))}  K/K0 "
                              f"{_fmt(v.get('K_K0'))}  P/P0 {_fmt(v.get('P_P0'))}  governing {v.get('governing')}  "
@@ -840,8 +845,8 @@ def p_convergence(R):
     lwt = (R.cfg.get("objective") or {}).get("type") == "lightweight"     # J = mass saving 1 - V/V0
     keys = [("J", "J = mass saving 1 - V/V0", 0.0) if lwt else
             ("J", ("J = weighted objective" if wtd else "J = ln K/K0") + " (accept above ln 1.02)", LN102),
-            ("K_K0", "K / K0 (accept >= 1)", 1.0) if lwt else ("K_K0", "K / K0" + (" (floor 0.85)" if wtd else ""), 0.85 if wtd else None),
-            ("P_P0", "P / P0 (accept >= 1)", 1.0) if lwt else (("P_P0", "P / P0 (floor 0.85)", 0.85) if wtd else ("lamB_ratio", "lamB / lamB0 (>= 1)", 1.0)),
+            ("c_ratio", "c / c* (accept <= 1)", 1.0) if lwt else ("K_K0", "K / K0" + (" (floor 0.85)" if wtd else ""), 0.85 if wtd else None),
+            ("lam1_ratio", "lam1 / lam* (accept >= 1)", 1.0) if lwt else (("P_P0", "P / P0 (floor 0.85)", 0.85) if wtd else ("lamB_ratio", "lamB / lamB0 (>= 1)", 1.0)),
             ("sig_ratio", "sigPN / sigPN0" + ("" if wtd else " (<= 1)"), None if wtd else 1.0),
             ("mass_err", "V/V0 - 1 (mass is free)" if lwt else "mass error V/V0 - 1", 0.0),
             ("R_k", "R_k (hollow allowed where R <= R_k)", None), ("closed_frac", "closed fraction", None),
@@ -924,8 +929,8 @@ def p_resolution(R):
     fig = vr.new_figure(12, 6.5)
     wtd = any(v.get("objective") == "weighted" for _, v in rows)
     lwt = any(v.get("objective") == "lightweight" for _, v in rows)
-    panels = ([("J", "mass saving 1 - V/V0", 0.0), ("K_K0", "K / K0", 1.0), ("P_P0", "P / P0", 1.0),
-               ("lamB_ratio", "lamB / lamB0", None)] if lwt else
+    panels = ([("J", "mass saving 1 - V/V0", 0.0), ("c_ratio", "c / c*", 1.0), ("lam1_ratio", "lam1 / lam*", 1.0),
+               ("yield_factor", "yield factor (reported)", None)] if lwt else
               [("J", "J (weighted)", LN102), ("K_K0", "K / K0", 0.85), ("P_P0", "P / P0", 0.85),
                ("lamB_ratio", "lamB / lamB0", None)] if wtd else
               [("J", "J", LN102), ("K_K0", "K / K0", None), ("lamB_ratio", "lamB / lamB0", 1.0),

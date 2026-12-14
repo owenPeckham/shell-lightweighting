@@ -154,8 +154,8 @@ def _floors_line(o: dict) -> str:
 
 def _infeasible_why(r: dict) -> str:
     if r.get("objective") == "lightweight":
-        return (f"K/K0 {r.get('K_K0')}, P/P0 {r.get('P_P0')} not both ≥ 1 (failed {r.get('floors')}; governing "
-                f"{r.get('governing')})")
+        return (f"c/c* {r.get('c_ratio')} ≤ 1 and λ1/λ* {r.get('lam1_ratio')} ≥ 1 not both met (failed "
+                f"{r.get('floors')})")
     if r.get("objective") == "weighted":
         return (f"floors violated (K/K0 {r.get('K_K0')}, P/P0 {r.get('P_P0')} against {r.get('floor_K')}, "
                 f"{r.get('floor_P')}; σ_PN0/σ_PN {_inv(r.get('sig_ratio'))} against {r.get('floor_S')}, "
@@ -181,15 +181,16 @@ def export_target_fraction(opt: dict):
 def decide(opt: dict,shift: dict | None, export_ok: bool, export_why: str, crit: float) -> tuple:
     """(accepted, reason) on the run's own objective (§8): J > ln(1 + g) and feasible (weighted: floors K/K0, P/P0;
     compliance: the λ_B, σ_PN constraints) on the optimisation and the shifted grid, and the export passed.
-    lightweight (PLAN_lightweight, `crit` = 0): J = 1 − V/V0 > 0 and K/K0 ≥ 1, P/P0 ≥ 1 on both grids."""
+    lightweight (docs/lightweighting, `crit` = 0): J = 1 − V/V0 > 0 and c ≤ c*, λ1 ≥ λ* on both grids."""
     lw = (opt.get("objective") or (shift or {}).get("objective")) == "lightweight"
     acc, reason = _decide(opt, shift, export_ok, export_why, crit)
     if not lw:
         return acc, reason
     if acc:
-        reason = (f"cshell design accepted: mass saving {opt['J']:.1%} (V/V0 {1 - opt['J']:.4f}); K/K0 "
-                  f"{opt.get('K_K0'):.4f} / {shift.get('K_K0'):.4f}, P/P0 {opt.get('P_P0'):.4f} / "
-                  f"{shift.get('P_P0'):.4f} (optimisation / shifted grid) ≥ 1, export mass-matched and watertight")
+        f4 = lambda v: "n/a" if v is None else f"{v:.4f}"
+        reason = (f"cshell design accepted: mass saving {opt['J']:.1%} (V/V0 {1 - opt['J']:.4f}); c/c* "
+                  f"{f4(opt.get('c_ratio'))} / {f4(shift.get('c_ratio'))} ≤ 1, λ1/λ* {f4(opt.get('lam1_ratio'))} / "
+                  f"{f4(shift.get('lam1_ratio'))} ≥ 1 (optimisation / shifted grid), export mass-matched and watertight")
     return acc, reason.replace("≤ ln(1 + g_min) =", "≤ (no mass saving)")
 
 
@@ -234,8 +235,15 @@ def summary_text(S: dict) -> str:
            f"  {str(r.get('governing') or '-'):<10} {r.get('feasible')}{'  ' + r['error'] if r.get('error') else ''}"
            for lab, r in (("optimisation", o), ("shifted", s))),
          *([_floors_line(o)] if o.get("objective") == "weighted"
-           else [f"lightweight: J = mass saving 1 - V/V0 (V/V0 {g(o.get('V_V0'), '{:.4f}')}); accepted iff K/K0 ≥ 1 and "
-                 f"P/P0 ≥ 1 on both grids (optimiser margins {o.get('margins') or '-'})"]
+           else [f"lightweight: J = mass saving 1 - V/V0 (V/V0 {g(o.get('V_V0'), '{:.4f}')}); accepted iff c/c* ≤ 1 and "
+                 f"λ1/λ* ≥ 1 on both grids (optimiser margin {o.get('margin')})",
+                 f"requirements: c* {g(o.get('c_star'), '{:.4f}')} N·mm ({o.get('c_star_mode')}), λ* "
+                 f"{g(o.get('lam_star'), '{:.4g}')} ({o.get('lam_star_mode')}) [optimisation grid]",
+                 *(f"{lab:<14}c/c* {g(r.get('c_ratio'), '{:.4f}')}  λ1/λ* {g(r.get('lam1_ratio'), '{:.4f}')}  "
+                   f"λ1 {g(r.get('lam1'), '{:.4g}')} (solid {g(r.get('lam1_0'), '{:.4g}')})  yield factor "
+                   f"{g(r.get('yield_factor'), '{:.3f}')} (solid {g(r.get('yield_factor0'), '{:.3f}')})  strength "
+                   f"factor {g(r.get('strength_factor'), '{:.3f}')} (solid {g(r.get('strength_factor0'), '{:.3f}')})"
+                   for lab, r in (("optimisation", o), ("shifted", s)))]
            if o.get("objective") == "lightweight" else []),
          *([f"solid {g(m.get('solid_g'), '{:.3f}')} g -> final {g(m.get('final_g'), '{:.3f}')} g: mass saving "
             f"{g(m.get('saving'), '{:.1%}')} (export target V_opt/V0 {g(m.get('target_fraction'), '{:.4f}')})"]
@@ -283,7 +291,11 @@ def _evaluate_fn(evaluate):
 
 # keys of a C2 score kept in summary.json opt/shift (§8: the run's own objective J; J_K = ln K/K0 kept separate)
 SCORE_KEYS = ("objective", "J", "J_K", "K_K0", "P_P0", "lamB_ratio", "sig_ratio", "mass_err", "V_V0", "governing",
-              "floor_K", "floor_P", "floor_S", "floor_B", "floors")
+              "floor_K", "floor_P", "floor_S", "floor_B", "floors",
+              # docs/lightweighting: requirements c ≤ c*, λ1 ≥ λ* and the reported stress factors
+              "c_ratio", "lam1_ratio", "lam1", "lam1_0", "C", "C0", "c_star", "lam_star", "c_star_mode",
+              "lam_star_mode", "margin", "sigma_bar", "sigma_bar0", "yield_factor", "strength_factor",
+              "yield_factor0", "strength_factor0", "buckling_mu")
 
 
 def score(ctx, xi, phase: int, D_comp: float, evaluate=None, log=print, hollow=None, shifted: bool = True) -> dict:

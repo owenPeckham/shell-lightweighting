@@ -1,15 +1,26 @@
 # cshell — continuous shelling optimiser (lightweighting by default)
 
-**Default (`objective.type = "lightweight"`, PLAN_lightweight, 2026-11-09):** `cshell` turns a solid part (STEP) into
-the **lightest** hollowed, variable-thickness shell part that is at least as stiff and as strong as the solid:
+**Default (`objective.type = "lightweight"`, `docs/lightweighting/PLAN.md`, 2026-12-14):** `cshell` turns a solid part
+(STEP) into the **lightest** hollowed, variable-thickness shell part that meets a compliance and a buckling requirement:
 
-    minimise V/V0   subject to   K/K0 ≥ 1.02,  P/P0 ≥ 1.02      (objective.lw_margin_stiffness / _capacity)
+    minimise V/V0   subject to   c/c* ≤ 1/(1 + m),  λ1/λ* ≥ 1 + m      (requirements.margin m = 0.02)
 
-as MMA constraints, with no mass restoration (V is free). The run reports J = mass saving 1 − V/V0; the growth
-schedule keeps the boundary with the lowest V among the feasible ones (else the least infeasible); the export's mass
-correction δ targets the optimised volume (V_opt/V0 · V_solid); the design is accepted iff K/K0 ≥ 1 and P/P0 ≥ 1 on the
-optimisation and the shifted grid, it saves mass (J > 0) and the export passed. Results:
-`examples/cshell/runs_lightweight/<part>/`.
+as MMA constraints, with no mass restoration (V is free) and **no strength constraint** (the stress is reported as the
+yield factor σ_y/σ̄ and strength factor σ_UTS/σ̄, σ̄ the 0.995 von Mises quantile). c = fᵀu; λ1 is the lowest positive
+linear buckling factor (raw, no knock-down), constrained through the 6-mode p-norm μ̃ scaled by γ = μ1/μ̃ of the previous
+iterate (held fixed in the gradient, so the constraint tends to λ1 itself). By default c\* and λ\* are **relative**: the
+solid analysed by the same pipeline on the same grid (each grid has its own reference); `requirements.c_star_Nmm` and
+`requirements.lambda_star` set absolute values. The design is accepted iff c ≤ c\* and λ1 ≥ λ\* (margin 0) on the
+optimisation and the ½h_e-shifted grid, it saves mass (J = 1 − V/V0 > 0) and the export passed; otherwise the solid is
+kept with the reason. The P-based lightweight mode of PLAN_lightweight (K/K0, P/P0 ≥ 1.02; results in
+`examples/cshell/runs_lightweight/`) was replaced by this one.
+
+**DfAM features are off by default** (Chapter 8 switches them on): no escape holes, as-built wall bias 0, no keep-outs,
+v_min only what the numerics need (0.8 mm = 2 elements of the 0.4 mm grid; voids < 0.5 mm³ filled). The minimum wall
+`manufacturing.t_min_mm` = **1.2 mm is a resolution floor**: 3 elements of the finest analysis grid (h_e 0.4 mm), the
+fewest for which a q1_im wall resolves bending and local shell buckling; it is not the 1.5 mm MJF printability limit.
+Previous (printability) values: `t_min_mm` 1.5, `wall_bias_mm` 0.2, `void_min_mm` 3.0, `void_min_mm3` 30,
+`export.escape_holes` true (2 holes of 3 mm per void).
 
 **Constant mass (`--set objective.type=weighted`, the previous default, unchanged):** a hollowed shell part of the
 **same mass** that is stiffer and/or stronger. One run starts from the original solid and maximises the weighted objective
@@ -47,8 +58,12 @@ Committed results for the three example parts (reports, summaries, fields, previ
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `objective.type` | `"lightweight"` | `"lightweight"`: min V/V0 s.t. K/K0, P/P0 ≥ margins (above); `"weighted"`: J above at constant mass with floors as MMA constraints; `"compliance"`: J = ln K/K0 with `objective.constraints` (`buckling`, `strength`) |
-| `objective.lw_margin_stiffness`, `lw_margin_capacity` | 1.02, 1.02 | lightweight: optimiser floors on K/K0, P/P0 (acceptance needs ≥ 1) |
+| `objective.type` | `"lightweight"` | `"lightweight"`: min V/V0 s.t. c ≤ c\*/(1+m), λ1 ≥ (1+m)λ\* (above); `"weighted"`: J = ½ ln K/K0 + ½ ln P/P0 at constant mass with floors as MMA constraints; `"compliance"`: J = ln K/K0 with `objective.constraints` (`buckling`, `strength`) |
+| `requirements.margin` | 0.02 | Optimiser margin m (absorbs the optimisation vs shifted-grid difference); acceptance uses m = 0 |
+| `requirements.c_star_Nmm`, `lambda_star` | `null`, `null` | Absolute c\* (N·mm) and λ\*; `null` = relative to the solid on the same grid |
+| `requirements.lambda1_damping` | 0.5 | Geometric damping of the γ = μ1/μ̃ update |
+| `material.yield_MPa`, `uts_MPa` | 36.6, 48.3 | PA11; reported yield and strength factors only |
+| `manufacturing.t_min_mm`, `wall_bias_mm`, `void_min_mm`, `void_min_mm3` | 1.2, 0, 0.8, 0.5 | Resolution floor and numerics (see above; printability values 1.5, 0.2, 3.0, 30) |
 | `objective.w_stiffness`, `w_capacity` | 0.5, 0.5 | Weights w_K, w_P (weighted) |
 | `objective.floor_stiffness`, `floor_capacity` | 0.85, 0.85 | K/K0 and P/P0 floors |
 | `objective.feasibility_tol` | 0.01 | Acceptance: every floor ratio may fall short of its floor by this fraction (1 %) |
@@ -58,7 +73,6 @@ Committed results for the three example parts (reports, summaries, fields, previ
 | `design.closure_skirt_mm` | 1.5 | Closure spreads over this skirt at closure borders (0 = off) |
 | `export.h_mm` | 0.2 | GPU streaming export resolution |
 | `export.escape_holes` | `false` | Escape (powder-removal) holes are optional; off: enclosed voids stay sealed |
-| `manufacturing.t_min_mm`, `void_min_mm` | 1.5, 3.0 | Minimum wall and void width |
 
 ## What runs
 

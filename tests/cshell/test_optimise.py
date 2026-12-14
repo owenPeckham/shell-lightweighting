@@ -60,7 +60,7 @@ def test_config_defaults_c1():
     from cshell import config
     D = config.DEFAULTS
     O = D["objective"]                                     # PLAN_lightweight: lightweight default (weighted kept)
-    assert O["type"] == "lightweight" and O["lw_margin_stiffness"] == O["lw_margin_capacity"] == 1.02
+    assert O["type"] == "lightweight" and "lw_margin_stiffness" not in O and D["requirements"]["margin"] == 0.02
     assert O["constraints"] == [] and O["floors_as_constraints"]
     assert O["floor_stiffness"] == 0.85 and O["floor_capacity"] == 0.85 and O["w_stiffness"] == O["w_capacity"] == 0.5
     assert D["optimiser"]["starts"] == ["solid"]
@@ -73,11 +73,11 @@ def test_config_defaults_c1():
 
 
 def test_void_min_eff():
-    """§8 item 5: holes off → void_min_mm; holes on → max(void_min_mm, hole_d + clearance) (3 + 0.5 = 3.5 mm)."""
+    """§8 item 5: holes off → void_min_mm; holes on → max(void_min_mm, hole_d + clearance) (3 + 0.5 = 3.5 mm; default v_min 0.8 mm)."""
     import copy
     from cshell import config
     c = copy.deepcopy(config.DEFAULTS)
-    assert config.void_min_eff(c) == 3.0
+    assert config.void_min_eff(c) == 0.8                 # docs/lightweighting R8: numerics only (2 × 0.4 mm)
     c["export"]["escape_holes"] = True
     assert config.void_min_eff(c) == 3.5
     c["manufacturing"]["void_min_mm"] = 4.0
