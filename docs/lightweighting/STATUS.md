@@ -4,6 +4,7 @@
 **State:** running
 
 ## Next (resume here)
+0. After dshell array 9385748: rerun `source cshell/cluster/env.sh; R=/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting; python docs/lightweighting/region_map/region_map.py --cshell-root $R/runs_cshell/LWR --dshell-root $R/runs_dshell/LWR/default --fallback-dshell examples/dshell/runs --out docs/lightweighting/region_map` (17 s).
 1. dshell agent (P0, P1, P3, + §11 A1/A3-keys/A4) on `study/lwr-dshell` (worktree `/projects/b6bl/owenpeckham.b6bl/home_data/worktrees/shell-lightweighting-dshell`); hand-over `docs/lightweighting/dshell_HANDOVER.md` there.
 2. cshell-ablation agent (§11 A2: `design.uniform_wall`, `design.taper_mm`) on `study/lwr-cshell-ablation` (worktree `.../worktrees/shell-lightweighting-cshell-abl`).
 3. Main: cshell default runs (array 9381768, snapshot bf5104f) → check, then the non-ablation sensitivity rows (margin 0/0.05, filter 2.0/4.5, schedule B-only / caps ×2); CPU suite 9381222 result; merge agents; ablation and dshell rows; P4 cross-check; collect_runs.py; report.
@@ -28,6 +29,9 @@
 | P2b cshell ablation switches | 642b66b (`study/lwr-cshell-ablation`) | FD V/V0 1.3e-5, floor_K 5.9e-5, floor_L 8.9e-5 (9382674, 9383337); guard PASS (9382134); full suites 9383179 / 9382752 pending | pass (suites pending) |
 | P1/P3 dshell | 05b7792 merged (404a02a) | 15 tests (9383791); Euler +0.06 %, plate −1.7 %; K_σ FD 1e-13; LOBPCG vs ARPACK 6e-10; constant_mass guard rtol 1e-6 (old code differs ~1e-13 run to run) | pass |
 | P4 solids dshell vs cshell (0.4 mm) | 9381723 vs 9381768 | c0 within 0.03 %, λ1,0 within 0.4 % on all three parts | pass |
+| cshell CPU suite (90 min) | 047a512 (9382745) vs bf5104f (9382746) | no F/E markers, no FAILED lines in either (pytest count line missing from both logs) | pass |
+| cshell ablation array | 642b66b (9384215) | 12/12 complete; taper saving falls with length (MBB 19.3/19.3/19.1/18.8 % for 0/1.5/3/6 mm); uniformwall (d = 0) solid as expected | done |
+| B3 region map (provisional) | 9eaeb32 | pre-study dshell segmentation; area sums vs summary ≤ 4.6e-5; rerun after dshell array 9385748 (command in region_map.py docstring / analyst note) | provisional |
 | STEP export (D7) | bf5104f | 9381468: MBB LW1 3.76 M → 200 k faces, STEP vol rel −1.3e-4, 5.3 min, 5.8 GB | pass |
 
 ## Jobs and agents in flight
