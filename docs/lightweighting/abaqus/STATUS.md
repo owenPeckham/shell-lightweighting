@@ -6,7 +6,7 @@ Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WOR
 (`designs/`, `runs/<tag>/`, `code/<sha>/` job snapshots, `lists/`, `venv/`). Logs `~/shell-lightweighting/logs/`.
 
 ## Next (resume here)
-1. S1 mesh array of the solids (20877380) → check `runs/*/…_mesh.json` (S0/S1 gates), then S2 pilot (solid L-bracket +
+1. S1 mesh array (20877535, all 20 rows) → check `runs/*/…_mesh.json` (S0/S1 gates), then S2 pilot (solid L-bracket +
    MBB, 8 and 12 cores) → size S3.
 2. Designs (transfer 1) are in `designs/t1/` (copied from `bundle/` while TRANSFER_DONE existed; manifest re-checked
    34/34 OK; unpacked SHA-256 in `designs/t1/SHA256_unpacked.txt`). S0 array 20877468 (10 surfaces) → then S1 meshes
@@ -49,13 +49,16 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
-| S1 mesh, 6 solid rows (2 scales) | 20877380 | eff4fff | background watcher → S1 check, S2 pilot |
+| S1 mesh, 20 rows (solid STEP/STL, cshell-default, uniform; 2 scales), 8 h / 96 GB, %20 | 20877535 | 3394a11 | watch_array → S1 gate, S2 pilot on first solids |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
-| S0 bundle surfaces (10) | 20877468 | 02ec799 | bg watcher → S0 table, add S1 rows |
+| S0 bundle surfaces (10, incl. dfamon) | 20877534 | 3394a11 | bg watcher → S0 table |
 | bundle re-upload check (dshell) | bg shell, every 20 min until 04:22Z | – | transfer=2 → verify, S0–S6 dshell |
 
 ## Licences and slots
 Abaqus tokens held 0 (2026-12-14 22:xx). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
+- Fixed (2026-12-14 22:4x): first S0 (20877468) and mesh arrays (20877380, 20877533) failed/cancelled before any work:
+  sbatch runs a spool copy of the script, so `dirname $0` pointed at /tmp/slurmd. Scripts now take the snapshot
+  path from `LW_CODE` (set by driver.sh). Both mesh arrays were mine (cancelled, resubmitted as 20877535).
 - No SSH from BluePebble to Isambard (Clifton); designs come via GitHub (above).
