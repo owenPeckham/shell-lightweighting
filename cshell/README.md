@@ -46,10 +46,18 @@ biases. Spec: `docs/cshell/THEORY_continuous.md`; plan as implemented: `docs/csh
 3. Re-run finalise on a finished run (shifted-grid re-score, 0.2 mm GPU export, summary, report; the run directory is
    left untouched with `--out`): `sbatch cshell/cluster/export.sh <run_dir> [--out DIR] [--h MM] [--sensitivity]`
    (CLI `python -m cshell export <run_dir>`). A report alone: `python -m cshell report <run_dir>` in a GPU job.
+   Buckling modes alone (GPU): `python -m cshell modes <run_dir> [--n 3] [--eig-tol 1e-5]` writes `modes.npz` /
+   `modes.json` (λ1..λn of the solid and the final design on the optimisation grid, surface-point mode shapes, tags
+   global/local/BC with their energy shares, and a check that λ1 matches summary.json to 1e-3; exit 4 if not).
+   Finalise runs it for lightweight runs. Regenerate modes + report of many finished runs (one GPU array task per run
+   directory, idempotent): `bash cshell/cluster/regen_modes.sh <runs_root> [throttle]`.
 4. Results in `<output_dir>/<name>/`: `summary.txt` / `summary.json` (decision, J, K/K0, P/P0, governing mode, mass
    check, export checks), `final_design.stl` (multi-shell: sealed voids are separate shells), `final_design_export.json`,
    `wall_thickness.csv`, `fields.vtp` (ParaView), `report.pdf` + `plots/`, `history.csv`, `xi_solid_phase*.npy`,
-   `design_solid_phase*.npz`, `finalise_log.txt`.
+   `design_solid_phase*.npz`, `finalise_log.txt`, `modes.npz` / `modes.json` (lightweight runs).
+   Mode tag (same definition as the dshell report): with U_e = ½ φ_eᵀK_eφ_e, a mode is **local** if > 50 % of ΣU_e
+   lies within 3·t_min of an interior void (elements with ρ0 − ρ > 0.5), else **global**; **BC** in addition if > 50 %
+   lies within `capacity.exclude_bc_mm` of a clamped node. The solid has no interior void: its modes are global.
 
 Committed results for the three example parts (reports, summaries, fields, preview STLs):
 `examples/cshell/runs/<part>/`, described in `examples/cshell/runs/README.md`.
