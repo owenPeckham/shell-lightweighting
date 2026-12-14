@@ -627,7 +627,10 @@ class Lightweight:
             # ---- 3 refine (shared wall) or per-region walls -----------------------------------
             if self.per_region:
                 smax = float(cfg["design"]["max_offset_mm"])
-                for k in self.rank_for_walls(ks, pred)[:int(cfg["search"]["n_refine"])]:
+                kk = self.rank_for_walls(ks, pred)[:int(cfg["search"]["n_refine"])]
+                if 0 in ks and 0 not in kk:           # PLAN §3.3: k = 0 (all non-mount regions hollow) always tried;
+                    kk.append(0)                      # rw_jointk08 MBB saved 6 % at k = 0 when default never tried it
+                for k in kk:
                     s0 = pred.get(k)
                     if s0 is None:
                         rows_k = self.k_rows(k)
