@@ -17,6 +17,9 @@ RTOL = 0.0
 SKIP = ("time", "t_assemble", "t_amg_setup", "t_solve", "rel_residual", "cg_iterations")
 # rel_residual and cg_iterations are solver noise: the AMG setup varies run to run (old code too), so the final CG
 # residual moves at ~1e-12 and the iteration count by +-1 when it sits at the tolerance
+SKIP_KEYS = ("mesh",)
+# best.mesh: the exported surface's statistics, changed on purpose by the watertight export (dshell/export.py,
+# 2026-12-14); not part of the optimisation
 
 
 def rows(path):
@@ -40,7 +43,7 @@ def diff(x, y, path, out):
     """Recursive comparison over the keys both sides have (new keys added by later code are ignored)."""
     if isinstance(x, dict) and isinstance(y, dict):
         for k in x.keys() & y.keys():
-            if not any(s in k for s in SKIP):
+            if not any(s in k for s in SKIP) and k not in SKIP_KEYS:
                 diff(x[k], y[k], f"{path}.{k}", out)
     elif isinstance(x, list) and isinstance(y, list) and len(x) == len(y):
         for i, (p, q) in enumerate(zip(x, y)):
