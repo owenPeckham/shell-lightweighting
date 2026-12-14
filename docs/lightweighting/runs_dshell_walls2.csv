@@ -1,0 +1,16 @@
+name,part,overrides
+rw2_default,cantilever,
+rw2_default,l_bracket,
+rw2_default,mbb,
+rw2_jointk08,cantilever,segmentation.joint_k=0.8
+rw2_jointk08,l_bracket,segmentation.joint_k=0.8
+rw2_jointk08,mbb,segmentation.joint_k=0.8
+rw2_jointk32,cantilever,segmentation.joint_k=3.2
+rw2_jointk32,l_bracket,segmentation.joint_k=3.2
+rw2_jointk32,mbb,segmentation.joint_k=3.2
+rw2_minreg0001,cantilever,segmentation.min_region_fraction=0.001
+rw2_minreg0001,l_bracket,segmentation.min_region_fraction=0.001
+rw2_minreg0001,mbb,segmentation.min_region_fraction=0.001
+rw2_minreg0004,cantilever,segmentation.min_region_fraction=0.004
+rw2_minreg0004,l_bracket,segmentation.min_region_fraction=0.004
+rw2_minreg0004,mbb,segmentation.min_region_fraction=0.004
