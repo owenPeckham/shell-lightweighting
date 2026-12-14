@@ -80,6 +80,8 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 Abaqus tokens held 0 (2026-12-14 22:xx). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
+- 23:43: cshell-default_mbb_s667 (4.1 M faces, size 0.40/1.33 mm) OOM at 24 GB after 36 min in fTetWild edge
+  splitting (MaxRSS 25.2 GB) [measured 20878096_5]; resubmitted 96 GB / 8 h as 20878745.
 - 2026-12-14 23:02–23:16: two driver calls in the same second wrote the same task list (names had 1 s resolution), so
   "solids" array 20878096 ran the 8 cshell design rows (tasks 0–7, kept running) and read blank lines (task 8 failed,
   9–11 cancelled); the duplicate designs array 20878097 (same rows, same output dirs) was cancelled before starting.
