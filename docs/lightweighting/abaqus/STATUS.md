@@ -65,10 +65,20 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   field 40 292.9 mm³ (−0.073 %); MBB 3 (2), 1.24 M faces, 80 571.6 vs 80 620.4 (−0.061 %); watertight, consistent
   winding; matches watertight_export.md. **S0 now complete for every design in the brief.**
 
+- S1 first design mesh [measured, 20878096_6]: cshell-uniformwall2_lbracket_s1 — 890 885 C3D10 / 1 468 555 nodes,
+  volume −0.015 % vs surface, min dihedral 9.9°, 0 slivers < 5°, min J ratio 1.0, void found as its own shell; 47 min,
+  8 cores. Pad area 788.4 mm² = source surface 788.6 (−0.023 %), −1.45 % vs the 800 mm² footprint (exported pad edges
+  rounded ~0.1–0.2 mm; load is exactly P0); hole walls r 4.253 vs 4.263 mm, area −1.3 %.
+- D6 (Claude, 2026-12-15, provisional): the S1 pad gate compares the mesh with the source surface's pad (±1 %), not the
+  nominal footprint; nominal deviation reported. Meshes written under the old rule are re-gated by `regate.py` (no remesh).
+- Token counter fix: abq_tokens.sh first counted every job whose script contained "abaqus" (all study paths do) →
+  777 reported while 0 real; now only module-load / `abaqus job|python|cae`. Real holdings were 0 throughout.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
 | S1 mesh cshell designs (8 rows), running as 20878096_0-7 (24 GB / 2 h; see Known problems) | 20878096 | 02c1d68 | watch_array → S1 gate; OOM/timeout → driver resubmits bigger |
+| S2 pilot: uniform L-bracket s1, 12 cores (= its S3 run) / 8 cores (copy pilotc8-…), 64 GB / 2 h, 246 tokens | 20878912 / 20878913 | 8c2ae2b | bg watcher → pick cores, size S3 |
 | S1 mesh solids (12 rows), 24 GB / 2 h | 20878267 | ddbf805 | watch_array → S1 gate, S2 pilot |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
 | ~~S0 bundle surfaces (10, incl. dfamon)~~ done, PASS | 20877534 | 3394a11 | bg watcher → S0 table |
@@ -77,7 +87,7 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 | S1 mesh dshell (4 rows), 48 GB / 4 h | 20878174 | 733ba98 | → S3 |
 
 ## Licences and slots
-Abaqus tokens held 0 (2026-12-14 22:xx). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
+Abaqus tokens: 0 held, 246 queued (S2 pilot) at 2026-12-15 00:0x. Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
 - 23:43: cshell-default_mbb_s667 (4.1 M faces, size 0.40/1.33 mm) OOM at 24 GB after 36 min in fTetWild edge
