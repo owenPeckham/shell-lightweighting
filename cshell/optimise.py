@@ -1268,7 +1268,9 @@ class Run:
                     if self.max_hours and (time.time() - self.t_begin) / 3600 >= self.max_hours:
                         self.log(f"[cshell] --max-hours reached; checkpoint written, resume with --resume")
                         return dict(status="paused", phase=ph, iteration=it + 1)
-                    if self._check_extension(model, xi, nv):
+                    # uniform wall: no outward-extent extension (d is global, so doubling D_comp re-bands the whole
+                    # part: MBB 36 -> 178 M cells in phase 0, host OOM in phase 1); d_u <= d^hi <= D_comp
+                    if not uw and self._check_extension(model, xi, nv):
                         extended = True
                         break
                 if extended:                                     # §3.5: double D_comp, rebuild, re-map, restore, reset MMA
