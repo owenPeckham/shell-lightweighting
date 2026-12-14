@@ -172,3 +172,4 @@ docs/cshell/research/tubeE_ccx/runs
 examples/cshell/runs/*/*.stl
 !examples/cshell/runs/*/*_preview.stl
 examples/cshell/runs/*/checkpoints/
+runs_dshell

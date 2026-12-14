@@ -1,6 +1,6 @@
 # PLAN: lightweighting at the thesis requirements (dshell + cshell)
 
-**Status:** draft, 2026-12-14 (awaiting Owen) · **Branch:** `study/lightweight-requirements` from `origin/worktree-cshell-lightweight` @ `047a512` (draft PR #4 is not merged; `main` is never pushed to) · **Machine:** Isambard-AI (`isambard-ai` skill, `check_env.sh` OK on login41)
+**Status:** approved 2026-12-14 (Owen) · **Branch:** `study/lightweight-requirements` from `origin/worktree-cshell-lightweight` @ `047a512` (draft PR #4 is not merged; `main` is never pushed to) · **Machine:** Isambard-AI (`isambard-ai` skill, `check_env.sh` OK on login41)
 **Autonomy:** full after approval (stop only on the study-protocol stop conditions and §8) · **Priority:** time to completion
 **Brief:** `docs/PROMPT_isambard_lightweighting.md` · Study docs: `docs/lightweighting/` (this file, `STATUS.md`, report)
 
@@ -117,12 +117,14 @@ Budget `search.max_fe_evaluations` = 20, and each evaluation is one static solve
 
 ## 6. Compute budget
 
-- Slot cap 8: P0 ≤ 2; P1–P3 test jobs ≤ 3; P5 = 6 (3 GPU + 3 CPU).
+- Slot cap **24 for this study** (Owen, 2026-12-14): dshell agent 8, main thread 16; P5 = 6 (3 GPU + 3 CPU).
 - cshell: `--gpus=1`, ~1 h each (branch runs 29–38 min, +30 %) → about 3 GPU-h for production, plus about 1 GPU-h of tests.
 - dshell: CPU socket shape (`--cpus-per-task=72`, `--mem` from P0 + 30 %). Estimate: 21 evaluations × (static + LOBPCG ≈ 2–4 min at 0.8 mm) ≈ 1–1.5 h per part, plus the 0.4 mm check (≈ 20–40 min, measured in P0). That is about 6 socket-h in total [estimate].
 - Bulk outputs go to `/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting/runs_{cshell,dshell}/LWR_*`, symlinked as `runs_cshell/` (existing) and `runs_dshell/` (new). Small results are committed under `examples/{cshell,dshell}/runs_lwreq/<part>/`.
 
-## 7. Decisions (for Owen)
+## 7. Decisions
+
+Owen, 2026-12-14: D1 (a) 1.2 mm; D2–D4 Claude's recommendation; D5 σ_y 36.6, σ_UTS 48.3 MPa; D6–D8 yes (recommendations).
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
@@ -130,7 +132,7 @@ Budget `search.max_fe_evaluations` = 20, and each evaluation is one static solve
 | D2 | dshell grids | (a) optimise at FE 0.8 mm, check at 0.4 mm; (b) optimise at 0.4 mm, check at ~0.27 mm | **(a)** if the P0 0.4 mm check costs ≤ 1 h per part. 0.4 mm is then the "finest analysis grid" in both tools. |
 | D3 | cshell λ₁ constraint form | (a) p-norm with adaptive normalisation (≈ λ₁, smooth); (b) plain p-norm (conservative up to 25 %); (c) mode-1 sensitivity only (non-smooth at crossings) | **(a)** |
 | D4 | Knock-down κ_b in the λ constraint | (a) κ_b = 1 (raw λ₁, comparable with Abaqus λ₁); (b) 0.85 | **(a)**. It cancels in relative mode anyway and matters only for absolute λ\*. κ_b stays a reported key. |
-| D5 | PA11 σ_y and σ_UTS for the reported factors | Your thesis values? Placeholder: σ_UTS = 52 MPa (HP PA11 datasheet), σ_y = 36.6 MPa (existing calibrated strength) | **Need your values** |
+| D5 | PA11 σ_y and σ_UTS for the reported factors | Your thesis values? Placeholder: σ_UTS = 52 MPa (HP PA11 datasheet), σ_y = 36.6 MPa (existing calibrated strength) | **Decided:** σ_y = 36.6 MPa, σ_UTS = 48.3 MPa (Owen, 2026-12-14) |
 | D6 | dshell search | §3.3 (screen 4 k × 2 walls, refine 2 by secant, budget 20) vs exhaustive k with bisection (~60 evaluations) | **§3.3** |
 | D7 | STEP export | (a) STL full-res + faceted STEP of a decimated mesh (≤ 200 k triangles, OCP sewing); (b) STL only | **(a)**. Abaqus can mesh either. |
 | D8 | K_σ excluded within 2 mm of clamps in dshell too | yes (matches cshell) / no | **yes** |
