@@ -32,6 +32,7 @@
 | cshell CPU suite (90 min) | 047a512 (9382745) vs bf5104f (9382746) | no F/E markers, no FAILED lines in either (pytest count line missing from both logs) | pass |
 | cshell ablation array | 642b66b (9384215) | 12/12 complete; taper saving falls with length (MBB 19.3/19.3/19.1/18.8 % for 0/1.5/3/6 mm); uniformwall (d = 0) solid as expected | done |
 | B3 region map (provisional) | 9eaeb32 | pre-study dshell segmentation; area sums vs summary ≤ 4.6e-5; rerun after dshell array 9385748 (command in region_map.py docstring / analyst note) | provisional |
+| B1/B2 dshell report | c2b033f (merged) | `python -m dshell modes`; mode page + c*/λ* pages; 18 passed (9389473); λ1 from modes vs runs ≤ 6e-12 on all 18; re-tag array 9389472 | pass |
 | STEP export (D7) | bf5104f | 9381468: MBB LW1 3.76 M → 200 k faces, STEP vol rel −1.3e-4, 5.3 min, 5.8 GB | pass |
 
 ## Jobs and agents in flight
@@ -79,5 +80,6 @@ The strength constraint costs mass only on the L-bracket. DfAM costs mass on all
 |---|---|---|---|
 
 ## Known problems
+- Global/local tag: even the normalised rule (E_v > 0.5 and E_v ≥ 1.5 V_v) tags the L-bracket shell's strut-bow modes local (E_v/V_v 1.7–2.2; the solid mounts dilute V_v). Kept as provisional, with E_v and V_v reported; open question for Owen (per-region normalisation, or a cross-section-distortion measure, THEORY §4.4(c)).
 - Session restarted ~11:10 UTC; the dshell agent was auto-restarted; the cshell-ablation agent's report was lost (its commit 642b66b carries the results).
 - none yet

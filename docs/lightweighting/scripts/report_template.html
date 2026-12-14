@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightweighting at the thesis requirements: solid, uniform shell, dshell, cshell</title>
+<style>@@KATEXCSS@@</style>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#ffffff;--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--good:#0aac23;--crit:#dc3c3d;--warn:#fbb315;--neutral:#b0b0b0;--mount:#7a7a7a;
+--code:#f1f1f1;--link:#1b64be}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--neutral:#5a5a5a;--mount:#8a8a8a;--code:#262626;--link:#84b9f3}}
+:root[data-theme="dark"]{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--neutral:#5a5a5a;--mount:#8a8a8a;--code:#262626;--link:#84b9f3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px 18px 80px}
+header.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--border);padding:6px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header.top nav{display:flex;flex-wrap:wrap}header.top nav a{color:var(--ink2);text-decoration:none;margin-right:10px;font-size:13px;white-space:nowrap}
+header.top nav a:hover{color:var(--ink)}
+button,select,input[type=range]{font:inherit;font-size:13px}
+button,select{background:var(--surface);color:var(--ink);border:1px solid var(--axis);border-radius:6px;padding:3px 8px}
+h1{font-size:26px;margin:18px 0 4px}h2{font-size:21px;margin:38px 0 8px;border-bottom:1px solid var(--grid);padding-bottom:4px}h3{font-size:17px;margin:26px 0 6px}
+a{color:var(--link)}code{background:var(--code);padding:0 4px;border-radius:4px;font-size:.9em;word-break:break-word}
+.sub{color:var(--ink2);margin:0 0 10px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin:12px 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.tile-h{color:var(--ink2);font-size:13px;text-transform:uppercase;letter-spacing:.04em}.hero{font-size:34px;font-weight:600;line-height:1.15}
+.tile-s{color:var(--ink2);font-size:13px}.tile-l{font-size:13px;margin-top:6px}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.tbl{border-collapse:collapse;width:100%;font-size:13px;background:var(--surface)}
+.tbl th,.tbl td{border-bottom:1px solid var(--grid);padding:5px 7px;text-align:left;vertical-align:top}
+.tbl th{color:var(--ink2);font-weight:600;position:sticky;top:0;background:var(--surface)}
+.tbl td.n,.tbl th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl td.reason{font-size:12px;color:var(--ink2);min-width:260px}
+.sortable th{cursor:pointer}
+.badge{white-space:nowrap;font-size:12px;padding:1px 6px;border-radius:9px;border:1px solid var(--border)}
+.badge i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:0}.badge.ok i{background:var(--good)}.badge.no i{background:var(--ink2);border-radius:1px}.badge.pend i{border:1.5px solid var(--ink2)}
+.badge.no{color:var(--ink)}.badge.pend{color:var(--ink2);border-style:dashed}
+.note{color:var(--ink2);font-size:13px}
+.flag{border-left:4px solid var(--warn);padding:6px 12px;background:var(--surface);margin:10px 0}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0;font-size:13px}
+.ctrl label{color:var(--ink2)}
+.chart{width:100%;position:relative}
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.chart text{font:11px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--ink2)}
+.chart .ttl{font-size:12px;fill:var(--ink);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:760px){.grid2,.grid3{grid-template-columns:1fr}.hero{font-size:28px}}
+.tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--axis);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.18);z-index:50;display:none;max-width:300px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2);margin:4px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.v3{position:relative;height:430px;border:1px solid var(--border);border-radius:8px;background:var(--surface);overflow:hidden;touch-action:none}
+@media (max-width:760px){.v3{height:300px}}
+.v3 .cap{position:absolute;left:8px;top:6px;font-size:12px;color:var(--ink2);pointer-events:none;max-width:95%}
+.cbar{height:10px;border-radius:3px;margin:4px 0 0}
+.cbarl{display:flex;justify-content:space-between;font-size:11px;color:var(--ink2)}
+img.fig{max-width:100%;background:#fff;border-radius:6px}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
+details{margin:8px 0}summary{cursor:pointer;color:var(--ink2)}
+ol li,ul li{margin:3px 0}
+</style>
+</head>
+<body>
+<header class="top">
+<b style="font-size:14px">LWR report</b>
+<nav><a href="#s1">1 Summary</a><a href="#s2">2 Method</a><a href="#s3">3 Results</a><a href="#s4">4 Verification</a><a href="#s5">5 Limitations</a><a href="#s6">6 Questions</a><a href="#s7">7 Data</a></nav>
+<span style="flex:1"></span><button id="themeBtn" title="Theme: auto / light / dark">Theme: auto</button>
+</header>
+<main>
+<h1>Lightweighting the thesis parts at the thesis requirements</h1>
+<p class="sub">Post-generation hollowing of the three generatively designed parts of thesis Chapter 5 (Cantilever, L-bracket, MBB): minimum mass subject to compliance <span class="m">c\le c^*</span> and lowest positive linear buckling factor <span class="m">\lambda_1\ge\lambda^*</span>; no strength constraint; the solid is kept when no hollow design is feasible. Four approaches compared: solid, uniform shell, dshell (discrete regions), cshell (continuous wall field), plus ablations and sensitivities. Study branch <code>study/lightweight-requirements</code>, built at <code>@@HEAD@@</code>.</p>
+
+<!-- ================================================================== 1 -->
+<h2 id="s1">1 Summary</h2>
+<div class="tiles">@@TILES@@</div>
+<div class="card" id="answer"></div>
+<p class="note">@@TALLY@@</p>
+<div class="flag"><b>Data consistency flags raised by the build script</b> (details in §4.3): @@NFLAGS@@</div>
+
+<!-- ================================================================== 2 -->
+<h2 id="s2">2 Problem and method</h2>
+<h3>2.1 The question</h3>
+<p>The parts were generated solid. A solid part carries material near its neutral surfaces that does little work, so replacing some interior with a cavity should save mass. The thesis requirement is that the hollowed part is <i>no worse</i> than the solid in the two measures the chapter uses: stiffness under the design load, and resistance to elastic buckling. Strength is not constrained (the solid parts have large stress reserves; the factors are reported only). If no hollow design meets both requirements with a positive saving, the solid is returned (the <i>stay-solid rule</i>).</p>
+<h3>2.2 Model</h3>
+<p>Linear elasticity on a voxel finite-element grid (8-node hexahedra with incompatible modes, q1_im), one material (PA11, mass proportional to volume), one load case: <span class="m">P_0 = 200</span> N on the load face; every DOF of the bolt-hole faces clamped. With stiffness matrix <span class="m">K</span> and load vector <span class="m">f</span>:</p>
+<div class="md">K\,u = f,\qquad c = f^{\mathsf T}u\quad[\mathrm{N\,mm}]</div>
+<p>Compliance <span class="m">c</span> is the work done by the load; lower is stiffer. Linear buckling linearises about the static stress <span class="m">\sigma(u)</span>; the geometric stiffness <span class="m">K_\sigma(u)</span> is built from that stress, and</p>
+<div class="md">\bigl(K + \lambda\,K_\sigma(u)\bigr)\,\varphi = 0,\qquad \lambda_1 = \min\{\lambda_j > 0\}</div>
+<p>so <span class="m">\lambda_1</span> is the load multiple at which the first mode <span class="m">\varphi_1</span> appears (dimensionless; <span class="m">\lambda_1 P_0</span> is the buckling load). Both tools exclude <span class="m">K_\sigma</span> within 2 mm of clamped nodes and in cells with fill below 0.1 (stress concentrations at the clamp otherwise produce spurious local modes). Knock-down <span class="m">\kappa_b = 1</span> in the constraint, so <span class="m">\lambda_1</span> is directly comparable with Abaqus.</p>
+<h3>2.3 Optimisation problem, margin and acceptance</h3>
+<div class="md">\min\ \frac{V}{V_0}\quad\text{s.t.}\quad g_c=\ln\frac{c}{c^*}+\ln(1+m)\le 0,\qquad g_\lambda=\ln(1+m)-\ln\frac{\lambda_1}{\lambda^*}\le 0</div>
+<p>i.e. <span class="m">c/c^*\le 1/(1+m)</span> and <span class="m">\lambda_1/\lambda^*\ge 1+m</span>. <span class="m">V_0</span> is the solid volume, <span class="m">m = 0.02</span> the optimiser margin. The requirements are <b>relative</b>: <span class="m">c^* = c_0</span> and <span class="m">\lambda^* = \lambda_{1,0}</span>, the tool's own analysis of the starting solid on the <i>same</i> grid, so a grid's discretisation error largely cancels in the ratios. (Absolute <span class="m">c^*</span>, <span class="m">\lambda^*</span> are supported but not used here.)</p>
+<p><b>Two-grid acceptance.</b> The final design is re-analysed with <span class="m">m = 0</span> on two grids and accepted iff <span class="m">c\le c^*</span> and <span class="m">\lambda_1\ge\lambda^*</span> on both and the mass saving is positive; otherwise the solid is returned with the reason. cshell: the optimisation grid (<span class="m">h_e = 0.4</span> mm) and the same grid shifted by <span class="m">\tfrac12 h_e</span> = 0.2 mm in x, y, z (plus a mass-matched watertight export at 0.2 mm). dshell: the optimisation grid (FE 0.8 mm) and a check grid (FE 0.4 mm), each with its own solid reference. The margin exists because the shifted/check grid moves the ratios by about 0.1 % (see <i>margin0</i> in §3.4).</p>
+<h3>2.4 cshell: continuous wall field</h3>
+<p>cshell describes the hollow part on the surface mesh of the solid: at every surface vertex an outward offset <span class="m">d</span> and an inner offset <span class="m">a</span> (depth of the cavity boundary below the surface) define a local wall <span class="m">w</span>; where <span class="m">a</span> reaches the local section depth the vertex closes (solid). A growth schedule chooses where hollowing is allowed, a density filter of radius <span class="m">r_f</span> (3 mm in phase B) smooths the fields, a taper of length <span class="m">r_f</span> blends solid to hollow, and MMA updates the fields. Continuation: phase A at <span class="m">h_e = 0.8</span> mm, then phase B at 0.4 mm (the finest analysis grid). The buckling constraint uses <span class="m">\mu_j = 1/\lambda_j</span> of the six lowest positive modes and a p-norm with adaptive normalisation:</p>
+<div class="md">\tilde\mu=\Bigl(\sum_{j=1}^{6}\mu_j^{\,p}\Bigr)^{1/p}\ (p=8),\qquad \hat\lambda_1=\frac{1}{\gamma\,\tilde\mu},\qquad \gamma=\frac{\mu_{\max}}{\tilde\mu}\Big|_{\text{previous iterate, frozen}}</div>
+<p><span class="m">\tilde\mu\ge\mu_{\max}=1/\lambda_1</span>, so the plain p-norm would under-estimate <span class="m">\lambda_1</span> by up to <span class="m">6^{1/8}=1.25</span> when modes cluster; the factor <span class="m">\gamma</span> (held fixed in the gradient and damped by a geometric mean with the previous value) removes that bias as the design settles while keeping the constraint smooth through mode crossings. Acceptance uses the exact <span class="m">\lambda_1</span>.</p>
+<h3>2.5 dshell: discrete regions</h3>
+<p>dshell segments the part (skeleton) into struts, joints and mounts and ranks the regions by a shear-criticality measure <span class="m">R</span>. A design is <span class="m">(k, s)</span>: the first <span class="m">k</span> ranked regions (and the mounts) stay solid; every other region becomes a shell of one common wall <span class="m">s\ge 1.2</span> mm, grown outward from the original surface (outer offset = wall, interior removed). <span class="m">V(k,s)</span> is pure geometry (milliseconds). Search, budget 20 FE evaluations (static + buckling each): 1 reference; screen 4 values of <span class="m">k</span> (always including <span class="m">k=0</span>) at two walls, fit <span class="m">\ln c</span> and <span class="m">\ln\lambda_1</span> linearly in <span class="m">\ln s</span>; refine the 2 most promising <span class="m">k</span> by safeguarded secant/bisection on <span class="m">s</span>; check the best on the 0.4 mm grid. The <b>uniform shell</b> comparator forces <span class="m">k = 0</span> (all regions except mounts hollow) and searches <span class="m">s</span> alone (budget 8). Buckling is solved by LOBPCG for the largest <span class="m">\mu</span> of</p>
+<div class="md">(-K_\sigma)\,\varphi=\mu\,K\,\varphi,\qquad \lambda_1 = 1/\mu_{\max}\ (\mu>0)</div>
+<p>with the static solve's smoothed-aggregation AMG as preconditioner, block 6, tolerance <span class="m">10^{-6}</span>, warm-started from the solid's modes.</p>
+<h3>2.6 DfAM off and the resolution floor</h3>
+<p>Both tools run with printability (DfAM) features off: no escape holes, no wall bias, no keep-outs. The only geometric limits are numerical: minimum wall <span class="m">t_{\min}=3\times0.4=1.2</span> mm (three elements of the finest grid through a wall), minimum void 0.8 mm, sealed voids smaller than <span class="m">(0.8\ \mathrm{mm})^3</span> filled. The <i>dfamon</i> runs restore the printability values (§3.5).</p>
+<h3>2.7 Buckling-mode tags</h3>
+<p>For mode <span class="m">\varphi</span> the element strain energy is <span class="m">U_e=\tfrac12\varphi_e^{\mathsf T}K_e\varphi_e</span>. A mode is <b>local</b> if more than 50 % of <span class="m">\sum U_e</span> lies within <span class="m">3t_{\min}=3.6</span> mm of an interior void surface, otherwise <b>global</b>; it is also tagged <b>BC</b> if more than 50 % lies within 2 mm of a clamped node. Same rule in both tools.</p>
+
+<!-- ================================================================== 3 -->
+<h2 id="s3">3 Results</h2>
+<h3>3.1 Main comparison</h3>
+<p>Mass saving <span class="m">1-V/V_0</span> per part and approach; a solid-kept result is 0 %. The PR #4 study (P-based capacity constraint, strength constrained, DfAM on) is shown for reference.</p>
+<div class="chart" id="mainbar"></div>
+<div class="tblwrap">@@MAINTABLE@@</div>
+<p class="note">c/c* and λ1/λ* on the optimisation grid / the check grid (cshell: ½h<sub>e</sub>-shifted grid; dshell: FE 0.4 mm). "Governing" = the constraint within 0.2 % of its search target on the optimisation grid. Design column: cshell wall statistics of the export (nominal); dshell <span class="m">(k, s)</span>.</p>
+
+<h3>3.2 Geometry: solid against final, wall-thickness map</h3>
+<p>Two linked views (same camera). Pick the geometry for each; the cshell surfaces carry the wall thickness <span class="m">w</span> (hollow vertices), closed vertices (solid) in grey and mounts in dark grey; or the von Mises stress just inside the surface. The clip plane opens the part: the cshell and dshell final exports include the inner cavity surfaces. Drag to rotate, scroll or pinch to zoom, right-drag to pan.</p>
+<div class="ctrl"><label>Part <select id="g_part"></select></label>
+<label>Clip <select id="g_axis"><option value="-1" selected>off</option><option value="0">x</option><option value="1">y</option><option value="2">z</option></select></label>
+<input type="range" id="g_clip" min="0" max="1" step="0.005" value="0.5" style="width:160px">
+<button id="g_reset">Reset view</button></div>
+<div class="grid2">
+<div><div class="ctrl"><label>Left <select id="g_l"></select></label><label>Colour <select id="g_lc"><option value="wall">wall thickness</option><option value="stress">stress</option><option value="kind">hollow / closed / mount</option></select></label></div><div class="v3" id="v3l"><div class="cap" id="capl"></div></div><div id="cbl"></div></div>
+<div><div class="ctrl"><label>Right <select id="g_r"></select></label><label>Colour <select id="g_rc"><option value="wall">wall thickness</option><option value="stress">stress</option><option value="kind">hollow / closed / mount</option></select></label></div><div class="v3" id="v3r"><div class="cap" id="capr"></div></div><div id="cbr"></div></div>
+</div>
+<p class="note">Decimated for the browser by <code>prerender.py</code> (pymeshlab quadric edge collapse; fields carried over by nearest source vertex; sections are uncapped, so the cut shows the cavity surfaces from inside). Wall colour range @@WRANGE@@ mm, clamped. Decimation: @@GEOMNOTE@@.</p>
+
+<h3>3.3 Convergence histories</h3>
+<p>cshell: one point per MMA iteration (phase A then phase B, the dashed line marks the change of grid). dshell: one point per FE evaluation, coloured by search stage, plotted against mass <span class="m">V/V_0</span>; the shaded band is infeasible for the optimiser target.</p>
+<div class="ctrl"><label>Part <select id="h_part"></select></label><label>Run <select id="h_run"></select></label></div>
+<div id="h_out"></div>
+
+<h3>3.4 Sensitivities</h3>
+<p>Each panel varies one setting from the default; marker shape and colour = part. A hollow marker is a rejected design (solid returned), plotted at the saving the optimiser reached. Hover for the constraint ratios.</p>
+<div class="grid2" id="sens"></div>
+
+<h3>3.5 Ablations</h3>
+<p><b>Uniform thickness.</b> Does the continuous field matter, or is a single wall enough? <b>Capacity and DfAM.</b> What do the buckling constraint (in place of PR #4's P/P<sub>0</sub>) and the printability limits cost?</p>
+<div class="grid2"><div class="chart" id="abl1"></div><div class="chart" id="abl2"></div></div>
+<div id="ablnotes" class="note"></div>
+
+<h3>3.6 cshell designs mapped onto the dshell regions</h3>
+<p>Where does cshell hollow, in dshell's vocabulary? Each cshell surface vertex is assigned to the nearest dshell region (study segmentation); per region: hollow area fraction (of non-mount area) and wall statistics. Figure from <code>docs/lightweighting/region_map/</code>; the table is the CSV for the chosen part and run.</p>
+@@RMPNG@@
+<div class="ctrl"><label>Part <select id="r_part"></select></label><label>cshell run <select id="r_run"></select></label></div>
+<div class="tblwrap" id="r_tbl"></div>
+
+<h3>3.7 Buckling modes</h3>
+<p>First three positive modes of the solid and of the final design on the optimisation grid, with the global / local / BC tags of §2.7. The 3D view shows the mode shape at surface points (colour = |φ|, normalised; animated with an arbitrary amplitude).</p>
+<div class="ctrl"><label>Part <select id="m_part"></select></label><label>Tool <select id="m_tool"><option>cshell</option><option selected>dshell</option></select></label>
+<label>Design <select id="m_case"><option value="solid">solid</option><option value="final">final</option></select></label><label>Mode <select id="m_j"><option value="0">1</option><option value="1">2</option><option value="2">3</option></select></label>
+<label>Amplitude <input type="range" id="m_amp" min="0" max="1" step="0.01" value="0.4" style="width:110px"></label><button id="m_play">Pause</button></div>
+<div class="grid2"><div><div class="v3" id="v3m"><div class="cap" id="capm"></div></div><div id="cbm"></div></div><div class="tblwrap" id="m_tbl"></div></div>
+
+<h3>3.8 Solid references: dshell, cshell and Abaqus</h3>
+<div class="tblwrap">@@SOLIDS@@</div>
+<p>The two tools agree on the solids to 0.03 % in <span class="m">c_0</span> and to about 0.4 % in <span class="m">\lambda_{1,0}</span> at 0.4 mm (same element, same clamps; the λ gap is the element and BC-node treatment of <span class="m">K_\sigma</span>). Against the thesis Abaqus models the Cantilever and L-bracket agree to within 1 % in <span class="m">c_0</span> and 3–4 % in <span class="m">\lambda_1</span>. The MBB does not: the tools clamp every DOF of the bolt-hole faces, whereas the Abaqus model ties the holes by kinematic coupling and supports the central feet on a frictionless floor (contact). The extra support makes the Abaqus MBB stiffer (63.05 against about 85.7 N·mm) and changes the stress field that drives buckling (λ<sub>1</sub> 12.12 against about 7.35). The difference is a boundary-condition difference and was not tuned away; relative requirements make the lightweighting result self-consistent within each tool, but the MBB result is for the bolt-only support.</p>
+
+<h3>3.9 Stress factors (reported only)</h3>
+<p>Yield factor <span class="m">\sigma_y/\bar\sigma</span> and strength factor <span class="m">\sigma_{UTS}/\bar\sigma</span> with <span class="m">\sigma_y = 36.6</span> MPa, <span class="m">\sigma_{UTS} = 48.3</span> MPa. Not constraints. The two tools use different stress measures <span class="m">\bar\sigma</span>, so compare within a tool.</p>
+<div class="tblwrap">@@STRESS@@</div>
+
+<h3>3.10 Run time and resources</h3>
+<div class="tblwrap">@@RESOURCES@@</div>
+
+<h3>3.11 Every run</h3>
+<div class="ctrl"><label>Part <select id="a_part"><option value="">all</option></select></label><label>Tool <select id="a_tool"><option value="">all</option><option>cshell</option><option>dshell</option></select></label></div>
+<div class="tblwrap">@@ALLRUNS@@</div>
+<p class="note">Pending or running runs (rerun the build when they finish):</p>@@PENDING@@
+
+<!-- ================================================================== 4 -->
+<h2 id="s4">4 Verification</h2>
+<h3>4.1 What was checked</h3>
+<ul>
+<li><b>Gradients (cshell).</b> Central-difference directional checks with <span class="m">\gamma</span> fixed: <span class="m">g_\lambda</span> (floor_L) 1.8·10⁻⁴, <span class="m">g_c</span> (floor_K) 1.2·10⁻⁵ relative (target &lt; 10⁻³; GPU job 9381220). Ablation switches: V/V<sub>0</sub> 1.3·10⁻⁵, floor_K 5.9·10⁻⁵, floor_L 8.9·10⁻⁵ (9382674, 9383337).</li>
+<li><b>dshell buckling against analysis.</b> Clamped-free Euler column: +0.24, +0.11, +0.06 % at 2, 4, 8 cells across (converging; target ≤ 3 %). Simply supported square plate, b/t = 20, 4 cells through t: −1.7 % (≤ 5 %; ~1.4 % is transverse shear). <span class="m">K_\sigma</span> symmetric, zero on rigid translations, equal to the Hessian of the frozen-stress Green–Lagrange energy to 10⁻¹³; LOBPCG equals ARPACK/LU to 6·10⁻¹⁰.</li>
+<li><b>dshell against cshell on the solids</b> (§3.8): <span class="m">c_0</span> within 0.03 %, <span class="m">\lambda_{1,0}</span> within 0.45 % at 0.4 mm (target ≤ 5 %).</li>
+<li><b>Regression guards.</b> The unchanged code is not bit-reproducible run to run (cshell: GPU atomics, ~10⁻⁷ in J; dshell: pyamg prolongators, ~10⁻¹³), so the planned "bit-exact" guard was replaced by rtol 10⁻⁶ (deviation recorded in PLAN §11). cshell weighted mode and dshell constant-mass mode pass at that tolerance.</li>
+<li><b>Test suites.</b> dshell 15 tests pass (aarch64). cshell CPU suites of the old and new code show no failures (the pytest count line is missing from both logs).</li>
+<li><b>Acceptance on two grids</b> for every accepted design (§2.3), and mode-table λ<sub>1</sub> against the run's λ<sub>1</sub> (dshell: ≤ 10⁻¹¹ relative).</li>
+<li><b>STEP export</b> (cshell, MBB): 3.76 M → 200 k faces, STEP volume −1.3·10⁻⁴ relative.</li>
+</ul>
+<h3>4.2 Gate table (STATUS.md, verbatim)</h3>
+<div class="tblwrap">@@GATES@@</div>
+<h3>4.3 Data consistency (this build)</h3>
+@@FLAGS@@
+<h3>4.4 Not checked</h3>
+<ul>
+<li>x86_64: everything ran on aarch64 (GH200 / Grace); the code has no architecture-specific parts but was not run elsewhere.</li>
+<li>No Abaqus re-analysis of the final designs (out of scope in the plan); the Abaqus comparison covers the solids only and is confounded by the BCs.</li>
+<li>No mesh convergence of the final designs beyond the two acceptance grids; no geometrically nonlinear or imperfection-sensitive buckling analysis.</li>
+<li>cshell mode shapes (B1): <span id="cmodes_state"></span></li>
+</ul>
+
+<!-- ================================================================== 5 -->
+<h2 id="s5">5 Honest negatives and limitations</h2>
+<ul>
+<li><b>dshell finds no feasible hollow design on the Cantilever and the MBB</b> (every variant keeps the solid). For the uniform shell this is rigorous within the evaluated family: <span id="eqmass"></span> Mass grows with <span class="m">s</span> and, in the evaluated walls, <span class="m">c</span> falls monotonically with <span class="m">s</span>. A mass saving needs <span class="m">V&lt;V_0</span>, i.e. a thinner wall than the equal-mass one, which can only raise <span class="m">c/c^*</span> above its equal-mass value, already above the optimiser target <span class="m">1/1.02 = 0.980</span>. So no mass-saving uniform shell meets the target. The monotonicity is observed at three walls, not proven; and at <span class="m">m = 0</span> the Cantilever's equal-mass value is below 1, so a small saving at zero margin is not excluded (not run). The region-subset screens (<span class="m">k&gt;0</span>) follow the same trend.</li>
+<li><b>dshell's only saving is the L-bracket uniform shell</b> (k = 0 in every variant, so the segmentation sensitivity cannot change the decision). Its first buckling mode is local (80 % of the energy near the cavity), and its final mesh is not watertight; the STEP export is a faceted shape, not a closed solid.</li>
+<li><b>cshell uniform wall with d = 0 is degenerate.</b> Removing material only inward, with no outward offset, can only lower the stiffness (c rises monotonically as material is removed), so the only feasible point is the solid; all three parts returned the solid. The redefined two-scalar variant (<i>uniformwall2</i>) is the meaningful comparator: <span id="uw2state"></span></li>
+<li><b>Zero margin fails on the shifted grid.</b> With <span class="m">m=0</span> the optimiser drives <span class="m">c/c^*</span> to 1.000 and the ½h<sub>e</sub> shift moves it to 1.0007–1.0010: rejected on all three parts. The default <span class="m">m=0.02</span> is the evidence-based choice; it costs about 1 percentage point of saving against the (rejected) margin0 designs.</li>
+<li><b>Compliance governs every accepted design; λ<sub>1</sub> has slack</b> <span id="lamslack"></span>. Hollowing at constant stiffness raises λ<sub>1</sub> here; buckling would only govern with an absolute λ* well above the solid's.</li>
+<li><b>Model limits.</b> Linear elasticity, linear (eigenvalue) buckling without knock-down or imperfections, a voxel grid that resolves the 1.2 mm floor with 3 elements at 0.4 mm (dshell optimises at 0.8 mm, 1.5 elements, and relies on the 0.4 mm check). Thin-walled shells are imperfection-sensitive; a knock-down would matter only where λ<sub>1</sub> is close to binding.</li>
+<li><b>Boundary conditions differ from the thesis Abaqus models</b> (§3.8), decisively for the MBB.</li>
+</ul>
+
+<!-- ================================================================== 6 -->
+<h2 id="s6">6 Open questions for Owen, and future work</h2>
+<ol>
+<li>MBB: keep the bolt-only clamps (self-consistent, but c<sub>0</sub> 36 % above Abaqus), or add a floor support under the central feet to match the thesis model and rerun the MBB rows?</li>
+<li>Is "no worse than the solid" (relative c*, λ*) the requirement the thesis should state, or should λ* be absolute (e.g. the Abaqus λ<sub>1</sub>)? With λ<sub>1</sub> slack this changes nothing unless λ* rises well above λ<sub>1,0</sub>.</li>
+<li>dshell on the Cantilever: run m = 0 (with the two-grid check as the guard) to test whether the ~1 % zero-margin window is real, or accept "solid kept" as the result?</li>
+<li>Should the thesis report the d = 0 uniform-wall rows at all, or only <i>uniformwall2</i> with a sentence on why d = 0 is infeasible?</li>
+<li>cshell <code>summary.json</code> labels the governing constraint "buckling" where compliance binds (§4.3). Fix the label in cshell (legacy P/P<sub>0</sub> logic), or leave it and rely on the ratios?</li>
+<li>Is a non-closed faceted STEP of the dshell L-bracket acceptable for an Abaqus re-analysis, or should dshell's export be made watertight first?</li>
+<li>P/P<sub>0</sub> against λ<sub>1</sub> on the L-bracket (7.1 % against 10.7 %): which capacity measure does the thesis argue for?</li>
+</ol>
+<p><b>Future work:</b> Abaqus re-analysis of the accepted designs with the thesis BCs; per-class walls in dshell (one wall per strut/joint class); nonlinear buckling with imperfections for the local modes; x86_64 test run; DfAM-on comparison for dshell.</p>
+
+<!-- ================================================================== 7 -->
+<h2 id="s7">7 Data and reproduction</h2>
+<ul>
+<li>Run directories: <code>@@DATAROOT@@/runs_cshell/LWR/&lt;run&gt;/&lt;Part&gt;/</code> and <code>@@DATAROOT@@/runs_dshell/LWR/&lt;run&gt;/&lt;Part&gt;/</code> (summary.json, history.csv, fields.vtp, final_design.stl/.step, modes.json/npz, report.pdf).</li>
+<li>Run tables: <code>docs/lightweighting/runs_cshell.csv</code>, <code>runs_dshell.csv</code>; collected results <code>docs/lightweighting/runs_summary.csv</code> (<code>scripts/collect_runs.py</code> over the snapshot directories <code>@@DATAROOT@@/snapshots/&lt;commit&gt;/</code>).</li>
+<li>Snapshot commits of the runs: <code>@@COMMITS@@</code>. Job IDs per run: §3.10.</li>
+<li>dshell solid references: <code>runs_dshell/LWR_P1_ref/&lt;Part&gt;/reference.json</code> (job 9381723). Region map: <code>docs/lightweighting/region_map/</code>.</li>
+<li>This report: <code>docs/lightweighting/scripts/build_report.py</code> (+ <code>report_template.html</code>), geometry pre-render <code>prerender.py</code> (cache in <code>@@DATAROOT@@/report_cache/</code>), one-command rebuild <code>sbatch docs/lightweighting/scripts/report_job.sh</code> (collect, pre-render, build). Libraries inlined: three.js r147, KaTeX 0.16.11.</li>
+<li>Plan, status and decisions: <code>docs/lightweighting/PLAN.md</code>, <code>STATUS.md</code>.</li>
+</ul>
+</main>
+<div class="tip" id="tip"></div>
+<script>@@KATEXJS@@</script>
+<script>@@THREE@@</script>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById('data').textContent);
+const PARTS = D.parts;
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fx = (v, d = 3) => (v === null || v === undefined || !isFinite(v)) ? '–' : (+v).toFixed(d);
+const R = (t, r, p) => D.runs[t + '|' + r + '|' + p] || {};
+const PCOL = {'Cantilever': '--s1', 'L-bracket': '--s2', 'MBB': '--s3'};
+const PMARK = {'Cantilever': 'circle', 'L-bracket': 'square', 'MBB': 'tri'};
+
+// ---------------------------------------------------------------- theme
+(function () {
+  const b = $('themeBtn'); const modes = ['auto', 'light', 'dark']; let i = 0;
+  b.onclick = () => { i = (i + 1) % 3; const m = modes[i]; if (m === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', m); b.textContent = 'Theme: ' + m; redrawAll(); };
+})();
+
+// ---------------------------------------------------------------- KaTeX
+function renderMath() {
+  document.querySelectorAll('.m').forEach(e => { try { katex.render(e.textContent, e, {throwOnError: false}); } catch (x) {} });
+  document.querySelectorAll('.md').forEach(e => { try { katex.render(e.textContent, e, {throwOnError: false, displayMode: true}); } catch (x) {} });
+}
+
+// ---------------------------------------------------------------- tooltip
+const TIP = $('tip');
+function showTip(ev, html) { TIP.innerHTML = html; TIP.style.display = 'block'; const w = TIP.offsetWidth, h = TIP.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14; if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = ev.clientY - h - 14; TIP.style.left = x + 'px'; TIP.style.top = y + 'px'; }
+function hideTip() { TIP.style.display = 'none'; }
+
+// ---------------------------------------------------------------- SVG helpers
+const NS = 'http://www.w3.org/2000/svg';
+function S(tag, at, par) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (par) par.appendChild(e); return e; }
+function niceTicks(lo, hi, n = 5) { if (!(hi > lo)) { hi = lo + 1; } const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0))); const st = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => span / s <= n) || 10 * mag; const t = []; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9 * st; v += st) t.push(+v.toFixed(10)); return t; }
+function marker(g, kind, x, y, r, fill, stroke, hollow) {
+  const at = {fill: hollow ? css('--surface') : fill, stroke: hollow ? fill : css('--surface'), 'stroke-width': hollow ? 2 : 2};
+  if (kind === 'square') return S('rect', Object.assign({x: x - r * .9, y: y - r * .9, width: 1.8 * r, height: 1.8 * r, rx: 1.5}, at), g);
+  if (kind === 'tri') return S('path', Object.assign({d: `M${x},${y - r * 1.1}L${x + r * 1.05},${y + r * .8}L${x - r * 1.05},${y + r * .8}Z`}, at), g);
+  if (kind === 'diamond') return S('path', Object.assign({d: `M${x},${y - r * 1.2}L${x + r * 1.1},${y}L${x},${y + r * 1.2}L${x - r * 1.1},${y}Z`}, at), g);
+  return S('circle', Object.assign({cx: x, cy: y, r: r}, at), g);
+}
+const CHARTS = [];
+function chart(el, fn) { const c = {el, fn}; CHARTS.push(c); fn(el); return c; }
+function redrawAll() { CHARTS.forEach(c => { if (document.body.contains(c.el)) c.fn(c.el); }); if (window.V3) V3.recolour(); if (window.MV) MV.recolour(); }
+
+// generic XY chart: o = {title, xlab, ylab, x:[lo,hi], y:[lo,hi], series:[{name, color, pts:[{x,y,tip,hollow}], line, marker, dash}], hl:[{y,label}], vl:[{x,label}], band:{y0,y1}, xcat:[labels]}
+function xy(el, o) {
+  el.innerHTML = ''; const W = 520, H = o.h || 260, m = {l: 54, r: 14, t: o.title ? 24 : 10, b: 40};
+  const svg = S('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.title || ''}, el);
+  const all = o.series.flatMap(s => s.pts).filter(p => p.y !== null && p.x !== null && isFinite(p.y) && isFinite(p.x));
+  let [x0, x1] = o.x || [Math.min(...all.map(p => p.x)), Math.max(...all.map(p => p.x))];
+  let [y0, y1] = o.y || [Math.min(...all.map(p => p.y), ...(o.hl || []).map(h => h.y)), Math.max(...all.map(p => p.y), ...(o.hl || []).map(h => h.y))];
+  if (!all.length) { S('text', {x: W / 2, y: H / 2, 'text-anchor': 'middle'}, svg).textContent = 'no data'; return; }
+  if (!o.y) { const pad = (y1 - y0) * 0.08 || Math.abs(y0) * 0.05 || 0.05; y0 -= pad; y1 += pad; }
+  if (!o.x && !o.xcat) { const pad = (x1 - x0) * 0.03 || 0.5; x0 -= pad; x1 += pad; }
+  const X = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  if (o.title) S('text', {x: m.l, y: 14, class: 'ttl'}, svg).textContent = o.title;
+  const gr = S('g', {}, svg);
+  if (o.band) { const a = Math.max(Y(Math.min(o.band.y1, y1)), m.t), b = Math.min(Y(Math.max(o.band.y0, y0)), H - m.b); if (b > a) S('rect', {x: m.l, y: a, width: W - m.l - m.r, height: b - a, fill: css('--grid'), opacity: .55}, gr); }
+  niceTicks(y0, y1, 5).forEach(t => { if (t < y0 || t > y1) return; S('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: css('--grid'), 'stroke-width': 1}, gr); S('text', {x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end'}, gr).textContent = Math.abs(t) >= 1000 ? t.toFixed(0) : +t.toPrecision(4); });
+  if (o.xcat) o.xcat.forEach((c, i) => { S('text', {x: X(i), y: H - m.b + 15, 'text-anchor': 'middle'}, gr).textContent = c; });
+  else niceTicks(x0, x1, 6).forEach(t => { if (t < x0 || t > x1) return; S('text', {x: X(t), y: H - m.b + 15, 'text-anchor': 'middle'}, gr).textContent = +t.toPrecision(4); });
+  S('line', {x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css('--axis')}, gr);
+  S('text', {x: (m.l + W - m.r) / 2, y: H - 6, 'text-anchor': 'middle'}, gr).textContent = o.xlab || '';
+  S('text', {x: 12, y: (m.t + H - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})`}, gr).textContent = o.ylab || '';
+  (o.hl || []).forEach(h => { if (h.y < y0 || h.y > y1) return; S('line', {x1: m.l, x2: W - m.r, y1: Y(h.y), y2: Y(h.y), stroke: css('--ink2'), 'stroke-dasharray': '4 3', 'stroke-width': 1}, gr); S('text', {x: W - m.r - 2, y: Y(h.y) - 4, 'text-anchor': 'end'}, gr).textContent = h.label; });
+  (o.vl || []).forEach(v => { S('line', {x1: X(v.x), x2: X(v.x), y1: m.t, y2: H - m.b, stroke: css('--axis'), 'stroke-dasharray': '3 3'}, gr); S('text', {x: X(v.x) + 3, y: m.t + 10}, gr).textContent = v.label; });
+  const pts = [];
+  o.series.forEach(s => {
+    const col = css(s.color) || s.color; const P = s.pts.filter(p => p.y !== null && p.x !== null && isFinite(p.y));
+    if (s.line && P.length > 1) S('path', {d: P.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(''), fill: 'none', stroke: col, 'stroke-width': 2, 'stroke-dasharray': s.dash || '', 'stroke-linejoin': 'round'}, svg);
+    const g = S('g', {}, svg);
+    P.forEach(p => { if (s.marker) marker(g, s.marker, X(p.x), Y(p.y), s.r || 4.5, col, null, p.hollow); pts.push({sx: X(p.x), sy: Y(p.y), p, s, col}); });
+  });
+  if (o.legend !== false && o.series.length > 1) { const lg = document.createElement('div'); lg.className = 'legend'; o.series.forEach(s => { const it = document.createElement('span'); it.innerHTML = `<i style="background:${css(s.color) || s.color}"></i>${s.name}`; lg.appendChild(it); }); el.appendChild(lg); }
+  const guide = S('line', {y1: m.t, y2: H - m.b, stroke: css('--axis'), visibility: 'hidden'}, svg);
+  const ring = S('circle', {r: 7, fill: 'none', stroke: css('--ink'), 'stroke-width': 1.5, visibility: 'hidden'}, svg);
+  svg.addEventListener('mousemove', ev => {
+    const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * W, sy = (ev.clientY - r.top) / r.height * H;
+    let best = null, bd = 1e9; pts.forEach(q => { const d = (q.sx - sx) ** 2 + (o.nearestX ? 0 : (q.sy - sy) ** 2); if (d < bd) { bd = d; best = q; } });
+    if (!best || (!o.nearestX && bd > 900)) { hideTip(); ring.setAttribute('visibility', 'hidden'); guide.setAttribute('visibility', 'hidden'); return; }
+    if (o.nearestX) { const same = pts.filter(q => Math.abs(q.sx - best.sx) < 0.5); guide.setAttribute('x1', best.sx); guide.setAttribute('x2', best.sx); guide.setAttribute('visibility', 'visible'); showTip(ev, (o.tipHead ? o.tipHead(best.p) : '') + same.map(q => `<div><i style="display:inline-block;width:8px;height:8px;background:${q.col};margin-right:4px"></i>${q.s.name}: <b>${fx(q.p.y, 4)}</b></div>`).join('')); }
+    else { ring.setAttribute('cx', best.sx); ring.setAttribute('cy', best.sy); ring.setAttribute('visibility', 'visible'); showTip(ev, best.p.tip || `${best.s.name}: ${fx(best.p.y, 4)}`); }
+  });
+  svg.addEventListener('mouseleave', () => { hideTip(); ring.setAttribute('visibility', 'hidden'); guide.setAttribute('visibility', 'hidden'); });
+}
+
+// grouped bar chart: o = {title, groups:[..], series:[{name,color,vals:[{v,label,tip,pending}]}], ylab}
+function bars(el, o) {
+  el.innerHTML = ''; const W = o.w || 640, H = o.h || 280, m = {l: 50, r: 10, t: o.title ? 26 : 12, b: 34};
+  const svg = S('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.title || ''}, el);
+  const vmax = Math.max(1, ...o.series.flatMap(s => s.vals.map(v => v.v || 0))) * 1.15;
+  const Y = v => H - m.b - v / vmax * (H - m.t - m.b);
+  if (o.title) S('text', {x: m.l, y: 15, class: 'ttl'}, svg).textContent = o.title;
+  niceTicks(0, vmax, 5).forEach(t => { if (t > vmax) return; S('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: css('--grid')}, svg); S('text', {x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end'}, svg).textContent = t; });
+  S('text', {x: 12, y: (m.t + H - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})`}, svg).textContent = o.ylab || '';
+  const gw = (W - m.l - m.r) / o.groups.length, ns = o.series.length, bw = Math.min(34, (gw - 18) / ns - 2);
+  o.groups.forEach((g, gi) => {
+    const gx = m.l + gi * gw + (gw - ns * (bw + 2)) / 2;
+    S('text', {x: m.l + gi * gw + gw / 2, y: H - m.b + 16, 'text-anchor': 'middle', class: 'ttl'}, svg).textContent = g;
+    o.series.forEach((s, si) => {
+      const v = s.vals[gi]; const x = gx + si * (bw + 2), col = css(s.color);
+      if (!v) return;
+      if (v.pending) { S('rect', {x, y: Y(vmax * 0.25), width: bw, height: Y(0) - Y(vmax * 0.25), fill: 'none', stroke: col, 'stroke-dasharray': '3 3'}, svg); S('text', {x: x + bw / 2, y: Y(vmax * 0.25) - 4, 'text-anchor': 'middle'}, svg).textContent = 'pending'; }
+      else {
+        const h = Math.max(0, Y(0) - Y(v.v || 0)); const r = Math.min(4, bw / 2, h);
+        const y = Y(v.v || 0);
+        S('path', {d: h > 0 ? `M${x},${Y(0)}V${y + r}Q${x},${y} ${x + r},${y}H${x + bw - r}Q${x + bw},${y} ${x + bw},${y + r}V${Y(0)}Z` : `M${x},${Y(0)}h${bw}`, fill: col, stroke: h > 0 ? 'none' : col, 'stroke-width': 2}, svg);
+        S('text', {x: x + bw / 2, y: y - 4, 'text-anchor': 'middle'}, svg).textContent = v.label;
+      }
+      const hit = S('rect', {x: x - 1, y: m.t, width: bw + 2, height: H - m.t - m.b, fill: 'transparent'}, svg);
+      hit.addEventListener('mousemove', ev => showTip(ev, `<b>${g}</b> · ${s.name}<br>${v.tip || v.label}`)); hit.addEventListener('mouseleave', hideTip);
+    });
+  });
+  S('line', {x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0), stroke: css('--axis')}, svg);
+  const lg = document.createElement('div'); lg.className = 'legend'; o.series.forEach(s => { const it = document.createElement('span'); it.innerHTML = `<i style="background:${css(s.color)}"></i>${s.name}`; lg.appendChild(it); }); el.appendChild(lg);
+}
+
+// ---------------------------------------------------------------- 1 summary text
+function savingVal(e) { if (!e.done) return {pending: true}; const v = e.accepted ? 100 * e.saving : 0; return {v, label: e.accepted ? v.toFixed(1) + ' %' : 'solid', tip: e.accepted ? `saving ${v.toFixed(2)} %<br>c/c* ${fx(e.c_opt, 4)} / ${fx(e.c_chk, 4)}<br>λ1/λ* ${fx(e.l_opt)} / ${fx(e.l_chk)}` : 'solid kept: ' + (e.reason || '')}; }
+(function summary() {
+  const li = PARTS.map(p => {
+    const c = R('cshell', 'default', p), d = R('dshell', 'default', p), u = R('dshell', 'uniform', p);
+    const s = e => !e.done ? 'pending' : (e.accepted ? (100 * e.saving).toFixed(2) + ' %' : 'solid kept');
+    return `<li><b>${p}</b>: cshell ${s(c)}${c.governing ? ' (' + c.governing + ' binds; λ1/λ* = ' + fx(c.l_opt) + ')' : ''}, dshell ${s(d)}, uniform shell ${s(u)}; PR #4 P-based ${D.pr4[p]} %.</li>`;
+  }).join('');
+  const acc = Object.values(D.runs).filter(e => e.done && e.accepted && e.run === 'default');
+  const gov = [...new Set(acc.map(e => e.governing))];
+  const cs = PARTS.map(p => R('cshell', 'default', p)), ds = PARTS.map(p => R('dshell', 'default', p));
+  const allC = cs.every(e => e.done && e.accepted), beats = PARTS.every((p, i) => cs[i].done && (100 * (cs[i].saving || 0) > D.pr4[p]) && (!ds[i].done || !ds[i].accepted || cs[i].saving > ds[i].saving));
+  const dAcc = PARTS.filter((p, i) => ds[i].done && ds[i].accepted), dSol = PARTS.filter((p, i) => ds[i].done && !ds[i].accepted);
+  const lr = cs.filter(e => e.done && e.accepted).map(e => e.l_opt);
+  $('answer').innerHTML = `<b>Answer.</b> At the thesis requirements (no worse than the solid in compliance and in λ<sub>1</sub>, margin 2 %, DfAM off) ` +
+    `cshell ${allC ? 'saves mass on all three parts' : 'saves mass on ' + PARTS.filter((p, i) => cs[i].done && cs[i].accepted).join(', ')}${beats ? ', more than the P-based PR #4 study and more than dshell on every part' : ''}. ` +
+    `dshell ${dAcc.length ? 'saves mass on ' + dAcc.join(', ') : 'saves no mass'}${dSol.length ? ' and keeps the solid on ' + dSol.join(' and ') : ''}. ` +
+    `Governing constraint of the accepted default designs: <b>${gov.join(', ') || '–'}</b>` + (lr.length ? `; λ<sub>1</sub>/λ* of the cshell designs is ${fx(Math.min(...lr), 2)}–${fx(Math.max(...lr), 2)}, so buckling has slack.` : '.') + `<ul>${li}</ul>`;
+})();
+
+// ---------------------------------------------------------------- 3.1 bar chart
+chart($('mainbar'), el => bars(el, {title: 'Mass saving by approach', ylab: 'mass saving (%)', groups: PARTS, series: [
+  {name: 'uniform shell (dshell)', color: '--s3', vals: PARTS.map(p => savingVal(R('dshell', 'uniform', p)))},
+  {name: 'dshell', color: '--s2', vals: PARTS.map(p => savingVal(R('dshell', 'default', p)))},
+  {name: 'cshell', color: '--s1', vals: PARTS.map(p => savingVal(R('cshell', 'default', p)))},
+  {name: 'PR #4 (P-based, strength, DfAM on)', color: '--s4', vals: PARTS.map(p => ({v: D.pr4[p], label: D.pr4[p] + ' %', tip: 'previous study (PR #4), reported value'}))}]}));
+
+// ---------------------------------------------------------------- selects
+function fillSel(id, opts, val) { const s = $(id); s.innerHTML = opts.map(o => Array.isArray(o) ? `<option value="${o[0]}">${o[1]}</option>` : `<option>${o}</option>`).join(''); if (val !== undefined) s.value = val; return s; }
+
+// ---------------------------------------------------------------- 3.3 convergence
+const RUNLABEL = {}; D.cruns.forEach(r => RUNLABEL['cshell|' + r[0]] = r); D.druns.forEach(r => RUNLABEL['dshell|' + r[0]] = r);
+fillSel('h_part', PARTS, 'MBB');
+fillSel('h_run', [...D.cruns.map(r => ['cshell|' + r[0], 'cshell · ' + r[0] + ' (' + r[2] + ')']), ...D.druns.map(r => ['dshell|' + r[0], 'dshell · ' + r[0] + ' (' + r[2] + ')'])]);
+function drawHist() {
+  const part = $('h_part').value, [tool, run] = $('h_run').value.split('|'), e = R(tool, run, part), out = $('h_out');
+  CHARTS.splice(0, CHARTS.length, ...CHARTS.filter(c => !out.contains(c.el)));
+  out.innerHTML = '';
+  const info = document.createElement('p'); info.className = 'note';
+  const lab = RUNLABEL[tool + '|' + run];
+  info.innerHTML = `<b>${tool} ${run}</b>: ${lab ? lab[3] : ''}. ` + (e.done ? `Decision: ${e.accepted ? 'accepted, saving ' + (100 * e.saving).toFixed(2) + ' %' : 'solid kept'}. ${e.reason ? '<br><i>' + e.reason.replace(/</g, '&lt;') + '</i>' : ''}` : `<b>${(e.state || 'pending').toLowerCase()}</b>: no history yet.`);
+  out.appendChild(info);
+  if (!e.hist) return;
+  const h = e.hist, m = (e.margin ?? 0.02);
+  if (tool === 'cshell') {
+    const n = h.V.length, it = [...Array(n).keys()];
+    let pb = h.phase.findIndex(v => v > 0); const vl = pb > 0 ? [{x: pb, label: 'phase B'}] : [];
+    const grid = document.createElement('div'); grid.className = 'grid2'; out.appendChild(grid);
+    const mk = (key, name, col, hl, band, ylab) => { const d = document.createElement('div'); d.className = 'chart'; grid.appendChild(d); chart(d, el => xy(el, {title: name, xlab: 'MMA iteration', ylab, nearestX: true, vl, hl, band,
+      tipHead: p => `iteration ${p.x}<br>`, series: [{name, color: col, line: true, pts: it.map(i => ({x: i, y: h[key][i]}))}]})); };
+    mk('V', 'V/V0', '--s1', [], null, 'V/V0');
+    mk('c', 'c/c*', '--s2', [{y: 1 / (1 + m), label: '1/(1+m)'}, {y: 1, label: 'acceptance 1'}], {y0: 1 / (1 + m), y1: 9}, 'c/c*');
+    mk('l', 'λ1/λ*', '--s3', [{y: 1 + m, label: '1+m'}, {y: 1, label: 'acceptance 1'}], {y0: -9, y1: 1 + m}, 'λ1/λ*');
+    if (run === 'Pmode_dfamoff') mk('P', 'P/P0 (the capacity constraint in this run)', '--s4', [{y: 1 + m, label: '1+m'}], {y0: -9, y1: 1 + m}, 'P/P0');
+    if (e.wall_hist) { const d = document.createElement('div'); d.className = 'chart'; grid.appendChild(d); const W = e.wall_hist;
+      chart(d, el => xy(el, {title: 'Wall thickness of the export (vertex counts)', xlab: 'wall (mm)', ylab: 'count', series: [
+        {name: 'nominal', color: '--s1', line: true, marker: 'circle', r: 3, pts: W.lo.map((lo, i) => ({x: (lo + W.hi[i]) / 2, y: W.n[i], tip: `${fx(lo, 2)}–${fx(W.hi[i], 2)} mm: ${W.n[i]} nominal, ${W.nb[i]} as built`}))}]})); }
+  } else {
+    const st = {reference: ['--s7', 'diamond'], screen: ['--s1', 'circle'], refine: ['--s2', 'square'], uniform: ['--s3', 'tri'], check: ['--s5', 'diamond']};
+    const stages = [...new Set(h.stage)].filter(s => s !== 'reference');
+    const ser = key => stages.map(s => ({name: s, color: st[s] ? st[s][0] : '--s6', marker: st[s] ? st[s][1] : 'circle', pts: h.stage.map((x, i) => x === s && h[key][i] !== null ? ({x: h.V[i], y: h[key][i],
+      tip: `<b>${h.label[i]}</b> (${s}, FE ${h.fe[i]} mm)<br>k = ${h.k[i] ?? '–'}, s = ${fx(h.s[i], 3)} mm<br>V/V0 ${fx(h.V[i], 4)}<br>c/c* ${fx(h.c[i], 4)} · λ1/λ* ${fx(h.l[i], 3)}`}) : null).filter(Boolean)}));
+    const grid = document.createElement('div'); grid.className = 'grid2'; out.appendChild(grid);
+    const d1 = document.createElement('div'), d2 = document.createElement('div'); d1.className = d2.className = 'chart'; grid.append(d1, d2);
+    chart(d1, el => xy(el, {title: 'c/c* against mass', xlab: 'V/V0', ylab: 'c/c*', series: ser('c'), hl: [{y: 1 / (1 + m), label: '1/(1+m)'}, {y: 1, label: '1'}], band: {y0: 1 / (1 + m), y1: 99}}));
+    chart(d2, el => xy(el, {title: 'λ1/λ* against mass', xlab: 'V/V0', ylab: 'λ1/λ*', series: ser('l'), hl: [{y: 1 + m, label: '1+m'}, {y: 1, label: '1'}], band: {y0: -9, y1: 1 + m}}));
+    const t = document.createElement('div'); t.className = 'tblwrap';
+    t.innerHTML = '<table class="tbl"><thead><tr><th>#</th><th>stage</th><th>label</th><th class="n">k</th><th class="n">s mm</th><th class="n">FE mm</th><th class="n">V/V0</th><th class="n">c N·mm</th><th class="n">c/c*</th><th class="n">λ1</th><th class="n">λ1/λ*</th><th class="n">wall-clock s</th></tr></thead><tbody>' +
+      h.stage.map((s, i) => `<tr><td>${i}</td><td>${s}</td><td>${h.label[i]}</td><td class="n">${h.k[i] ?? '–'}</td><td class="n">${fx(h.s[i], 3)}</td><td class="n">${h.fe[i]}</td><td class="n">${fx(h.V[i], 4)}</td><td class="n">${fx(h.cabs[i], 2)}</td><td class="n">${fx(h.c[i], 4)}</td><td class="n">${fx(h.lam[i], 3)}</td><td class="n">${fx(h.l[i], 3)}</td><td class="n">${fx(h.t[i], 0)}</td></tr>`).join('') + '</tbody></table>';
+    out.appendChild(t);
+    const nt = document.createElement('p'); nt.className = 'note'; nt.textContent = 'Check rows (FE 0.4 mm) are ratios against the check-grid solid. The cumulative wall-clock column includes the geometry and segmentation set-up.'; out.appendChild(nt);
+  }
+}
+$('h_part').onchange = $('h_run').onchange = drawHist; drawHist();
+
+// ---------------------------------------------------------------- 3.4 sensitivity
+function sensPanel(title, xlab, tool, variants, note) {
+  const d = document.createElement('div'); d.className = 'chart'; $('sens').appendChild(d);
+  chart(d, el => xy(el, {title, xlab, ylab: 'mass saving (%)', xcat: variants.map(v => v[1]), x: [-0.5, variants.length - 0.5], legend: true,
+    series: PARTS.map(p => ({name: p, color: PCOL[p], marker: PMARK[p], line: false, r: 5, pts: variants.map((v, i) => { const e = R(tool, v[0], p); if (!e.done) return {x: i, y: null};
+      const rej = !e.accepted; const y = rej ? (e.saving !== null && e.saving !== undefined ? 100 * e.saving : 0) : 100 * e.saving;
+      return {x: i + (PARTS.indexOf(p) - 1) * 0.08, y, hollow: rej, tip: `<b>${p}</b> · ${tool} ${v[0]}<br>${rej ? '<b>rejected</b> (solid kept); optimiser saving shown<br>' : 'accepted, '}saving ${fx(y, 2)} %<br>c/c* ${fx(e.c_opt, 4)} / ${fx(e.c_chk, 4)}<br>λ1/λ* ${fx(e.l_opt)} / ${fx(e.l_chk)}`}; })}))}));
+  if (note) { const n = document.createElement('p'); n.className = 'note'; n.innerHTML = note; d.appendChild(n); }
+  const pend = variants.flatMap(v => PARTS.filter(p => !R(tool, v[0], p).done).map(p => v[0] + ' ' + p));
+  if (pend.length) { const n = document.createElement('p'); n.className = 'note'; n.textContent = 'pending: ' + pend.join(', '); d.appendChild(n); }
+}
+sensPanel('cshell: filter radius (phase B)', 'r_f (mm)', 'cshell', [['filt20', '2.0'], ['default', '3.0 (default)'], ['filt45', '4.5']], 'A smaller filter allows finer wall variation and saves more mass.');
+sensPanel('cshell: optimiser margin m', 'm', 'cshell', [['margin0', '0'], ['default', '0.02 (default)'], ['margin005', '0.05']], 'm = 0: every part rejected on the shifted grid (c/c* 1.0007–1.0010).');
+sensPanel('cshell: continuation schedule', 'schedule', 'cshell', [['schedBonly', 'phase B only'], ['default', 'A + B (default)'], ['caps2x', 'caps ×2']], 'Doubling the iteration caps changes the saving by < 0.01 %: the default is converged.');
+sensPanel('cshell: taper length', 'taper (mm)', 'cshell', [['taper0', '0'], ['taper15', '1.5'], ['default', '3 = r_f (default)'], ['taper6', '6']], 'The saving falls slowly with the taper length; the taper is a smoothing numeric.');
+sensPanel('dshell: segmentation thresholds', 'variant', 'dshell', [['jointk08', 'joint_k 0.8'], ['default', 'default'], ['jointk32', 'joint_k 3.2'], ['minreg0001', 'min_reg .001'], ['minreg0004', 'min_reg .004']], 'No effect on the decision: every variant picks k = 0 (L-bracket) or keeps the solid.');
+
+// ---------------------------------------------------------------- 3.5 ablation
+chart($('abl1'), el => bars(el, {title: 'Uniform thickness against the continuous field', ylab: 'mass saving (%)', groups: PARTS, w: 520, h: 300, series: [
+  {name: 'cshell default', color: '--s1', vals: PARTS.map(p => savingVal(R('cshell', 'default', p)))},
+  {name: 'cshell uniform wall (d = 0)', color: '--s2', vals: PARTS.map(p => savingVal(R('cshell', 'uniformwall', p)))},
+  {name: 'cshell uniform wall (d_u, a_u)', color: '--s3', vals: PARTS.map(p => savingVal(R('cshell', 'uniformwall2', p)))},
+  {name: 'dshell uniform shell', color: '--s4', vals: PARTS.map(p => savingVal(R('dshell', 'uniform', p)))}]}));
+chart($('abl2'), el => bars(el, {title: 'Capacity constraint and DfAM', ylab: 'mass saving (%)', groups: PARTS, w: 520, h: 300, series: [
+  {name: 'cshell default (λ1, DfAM off)', color: '--s1', vals: PARTS.map(p => savingVal(R('cshell', 'default', p)))},
+  {name: 'cshell P/P0, DfAM off', color: '--s2', vals: PARTS.map(p => savingVal(R('cshell', 'Pmode_dfamoff', p)))},
+  {name: 'cshell λ1, DfAM on', color: '--s3', vals: PARTS.map(p => savingVal(R('cshell', 'dfamon', p)))},
+  {name: 'PR #4 (P, strength, DfAM on)', color: '--s4', vals: PARTS.map(p => ({v: D.pr4[p], label: D.pr4[p] + ' %', tip: 'previous study, reported value'}))}]}));
+(function () {
+  const t = (r, p) => { const e = R('cshell', r, p); return e.done ? (e.accepted ? (100 * e.saving).toFixed(1) + ' %' : 'solid') : 'pending'; };
+  $('ablnotes').innerHTML = `Taper (hard step to 6 mm) is in §3.4. P/P0 against λ1 (DfAM off): ${PARTS.map(p => p + ' ' + t('Pmode_dfamoff', p) + ' vs ' + t('default', p)).join('; ')}. DfAM on against off (λ1): ${PARTS.map(p => p + ' ' + t('dfamon', p) + ' vs ' + t('default', p)).join('; ')}. The DfAM-on runs have the printability minimum wall 1.5 mm and escape holes, which close thin regions.`;
+})();
+
+// ---------------------------------------------------------------- 3.6 region map table
+fillSel('r_part', PARTS, 'L-bracket');
+fillSel('r_run', [...new Set(D.region.map(r => r[1]))], 'default');
+function drawRegion() { const p = $('r_part').value, r = $('r_run').value; const rows = D.region.filter(x => x[0] === p && x[1] === r);
+  $('r_tbl').innerHTML = rows.length ? '<table class="tbl sortable"><thead><tr><th class="n">region</th><th>type</th><th class="n">area share</th><th class="n">hollow fraction</th><th class="n">wall mean mm</th><th class="n">median</th><th class="n">min</th><th>dshell final</th></tr></thead><tbody>' +
+    rows.map(x => `<tr><td class="n">${x[2]}</td><td>${x[3]}</td><td class="n">${fx(100 * x[4], 1)} %</td><td class="n">${x[5] === null ? '–' : fx(100 * x[5], 0) + ' %'}</td><td class="n">${fx(x[6], 2)}</td><td class="n">${fx(x[7], 2)}</td><td class="n">${fx(x[8], 2)}</td><td>${x[9]}</td></tr>`).join('') + '</tbody></table>' : '<p class="note">no rows for this part and run (pending)</p>'; sortable(); }
+$('r_part').onchange = $('r_run').onchange = drawRegion;
+
+// ---------------------------------------------------------------- tables: sort and filter
+function sortable() { document.querySelectorAll('table.sortable').forEach(t => { if (t._s) return; t._s = 1; t.querySelectorAll('th').forEach((th, ci) => th.onclick = () => {
+  const tb = t.tBodies[0], rows = [...tb.rows], dir = th._d = -(th._d || -1); const val = r => { const s = r.cells[ci].textContent.trim(); const n = parseFloat(s.replace(/[^\d.\-eE]/g, '')); return isNaN(n) || /^[a-zA-Z]/.test(s) ? s : n; };
+  rows.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * dir; }); rows.forEach(r => tb.appendChild(r)); }); }); }
+PARTS.forEach(p => { const o = document.createElement('option'); o.textContent = p; $('a_part').appendChild(o); });
+$('a_part').onchange = $('a_tool').onchange = () => { const p = $('a_part').value, t = $('a_tool').value; document.querySelectorAll('#allruns tbody tr').forEach(r => r.style.display = (!p || r.dataset.part === p) && (!t || r.dataset.tool === t) ? '' : 'none'); };
+
+// ---------------------------------------------------------------- §4/§5 text bits from data
+(function () {
+  const f = (p) => { const h = R('dshell', 'uniform', p).hist; if (!h) return null; let bi = -1; h.V.forEach((v, i) => { if (h.stage[i] === 'uniform' && (bi < 0 || v > h.V[bi])) bi = i; }); return bi < 0 ? null : {V: h.V[bi], c: h.c[bi], s: h.s[bi], l: h.l[bi]}; };
+  const a = f('Cantilever'), b = f('MBB');
+  $('eqmass').textContent = (a && b) ? `at the wall where the uniform shell's mass equals the solid's (V/V0 = ${fx(a.V, 4)} at s = ${fx(a.s, 3)} mm for the Cantilever, ${fx(b.V, 4)} at s = ${fx(b.s, 3)} mm for the MBB), c/c* = ${fx(a.c, 3)} and ${fx(b.c, 3)} respectively (dshell uniform runs, history.csv).` : '(uniform-shell histories pending)';
+  const u = PARTS.map(p => { const e = R('cshell', 'uniformwall2', p); return p + ' ' + (e.done ? (e.accepted ? (100 * e.saving).toFixed(1) + ' %' : 'solid kept') : (e.state || 'pending').toLowerCase()); });
+  $('uw2state').textContent = u.join('; ') + '.';
+  const cm = PARTS.map(p => R('cshell', 'default', p).modes ? p + ' present' : p + ' pending');
+  $('cmodes_state').textContent = cm.join(', ') + ' (cshell default runs).';
+  const lr = PARTS.map(p => R('cshell', 'default', p)).filter(e => e.done && e.accepted).map(e => e.l_opt);
+  $('lamslack').textContent = lr.length ? `(λ1/λ* ${fx(Math.min(...lr), 2)}–${fx(Math.max(...lr), 2)} for the cshell default designs)` : '';
+})();
+
+// ---------------------------------------------------------------- 3D
+function b64u8(s) { const b = atob(s); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+function lerpRamp(stops, t) { t = Math.max(0, Math.min(1, t)); const n = stops.length - 1, i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i; const a = stops[i], b = stops[i + 1]; return [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * f); }
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const BLUE = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'].map(hex);
+const ORANGE = ['#fde3d2', '#f9bf9a', '#f59a63', '#f47230', '#d1561a', '#a24112', '#6e2b0b'].map(hex);
+function cbarHTML(stops, lo, hi, unit, extra) { return `<div class="cbar" style="background:linear-gradient(90deg,${stops.map(s => 'rgb(' + s.map(v => Math.round(255 * v)).join(',') + ')').join(',')})"></div><div class="cbarl"><span>${lo}</span><span>${unit}</span><span>${hi}</span></div>${extra || ''}`; }
+function decodeMesh(m) {
+  const q = new Uint16Array(b64u8(m.V).buffer), pos = new Float32Array(q.length);
+  for (let i = 0; i < q.length; i++) { const k = i % 3; pos[i] = m.lo[k] + q[i] / 65535 * (m.hi[k] - m.lo[k]); }
+  const fb = b64u8(m.F).buffer, idx = m.i32 ? new Uint32Array(fb) : new Uint16Array(fb);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
+  g.userData = {w: m.w ? b64u8(m.w) : null, kind: m.kind ? b64u8(m.kind) : null, s: m.s ? b64u8(m.s) : null, lo: m.lo, hi: m.hi};
+  return g;
+}
+function webglOK() { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl'))); } catch (e) { return false; } }
+
+const V3 = window.V3 = (function () {
+  const G = D.geom; const cache = {}; if (!webglOK() || typeof THREE === 'undefined') { ['v3l', 'v3r', 'v3m'].forEach(i => $(i).innerHTML += '<p style="padding:30px">WebGL not available in this browser.</p>'); return null; }
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.5, 5000); camera.up.set(0, 0, 1);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+  const panes = ['l', 'r'].map(s => { const el = $('v3' + s); const r = new THREE.WebGLRenderer({antialias: true, alpha: true}); r.localClippingEnabled = true; r.setPixelRatio(Math.min(2, devicePixelRatio)); el.appendChild(r.domElement);
+    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x666666, 0.75)); const dl = new THREE.DirectionalLight(0xffffff, 0.65); camera.add(dl); dl.position.set(1, 1, 2);
+    const ctl = new THREE.OrbitControls(camera, r.domElement); return {s, el, r, sc, ctl, mesh: null}; });
+  panes[0].sc.add(camera);
+  panes[1].ctl.target = panes[0].ctl.target;
+  function size() { panes.forEach(p => { const w = p.el.clientWidth, h = p.el.clientHeight; p.r.setSize(w, h); }); const p = panes[0]; camera.aspect = p.el.clientWidth / p.el.clientHeight; camera.updateProjectionMatrix(); }
+  function options(part) {
+    const o = [['solid', 'Solid (starting part)']];
+    if (G.cfinal[part]) o.push(['cfinal', 'cshell default: final export (with cavities)']);
+    if (G.dfinal['default|' + part]) o.push(['dfinal', 'dshell default: final design']);
+    D.cruns.forEach(r => { if (G.cfield[r[0] + '|' + part]) o.push(['cfield|' + r[0], 'cshell ' + r[0] + ': surface, wall map']); });
+    return o;
+  }
+  function getGeom(key, part) {
+    const k = key + '|' + part; if (cache[k]) return cache[k];
+    let m = null; if (key === 'solid') m = G.solid[part]; else if (key === 'cfinal') m = G.cfinal[part]; else if (key === 'dfinal') m = G.dfinal['default|' + part]; else if (key.startsWith('cfield|')) m = G.cfield[key.slice(7) + '|' + part];
+    return m ? (cache[k] = decodeMesh(m)) : null;
+  }
+  function colour(g, mode, part) {
+    const c = g.attributes.color.array, u = g.userData, n = c.length / 3; const neu = hex(css('--neutral').length === 7 ? css('--neutral') : '#b0b0b0'), mnt = hex(css('--mount').length === 7 ? css('--mount') : '#7a7a7a'), plain = [0.72, 0.72, 0.74];
+    for (let i = 0; i < n; i++) { let col = plain;
+      if (u.kind) { const kd = u.kind[i];
+        if (mode === 'kind') col = kd === 2 ? mnt : (kd === 1 ? neu : hex(css('--s1')));
+        else if (mode === 'stress' && u.s) col = kd === 2 ? mnt : lerpRamp(ORANGE, u.s[i] / 255);
+        else col = kd === 2 ? mnt : (kd === 1 || !u.w || u.w[i] === 0 ? neu : lerpRamp(BLUE, (u.w[i] - 1) / 254)); }
+      c[3 * i] = col[0]; c[3 * i + 1] = col[1]; c[3 * i + 2] = col[2]; }
+    g.attributes.color.needsUpdate = true;
+  }
+  function legend(p, key, mode, part) {
+    const cb = $('cb' + p.s); const g = p.mesh && p.mesh.geometry;
+    if (!g || !g.userData.kind) { cb.innerHTML = ''; return; }
+    const sw = (v) => `<span><i style="background:${v[1]}"></i>${v[0]}</span>`;
+    if (mode === 'kind') cb.innerHTML = `<div class="legend">${[['hollow', css('--s1')], ['closed (solid)', css('--neutral')], ['mount', css('--mount')]].map(sw).join('')}</div>`;
+    else if (mode === 'stress') cb.innerHTML = cbarHTML(ORANGE, '0', fx(G.srange[part], 1), 'von Mises (MPa), clamped at the default run’s 99th percentile', `<div class="legend">${[['mount', css('--mount')]].map(sw).join('')}</div>`);
+    else cb.innerHTML = cbarHTML(BLUE, fx(G.wrange[0], 1), fx(G.wrange[1], 1), 'wall thickness w (mm)', `<div class="legend">${[['closed (solid)', css('--neutral')], ['mount', css('--mount')]].map(sw).join('')}</div>`);
+  }
+  let curPart = null;
+  function setPane(p) {
+    const part = $('g_part').value, key = $('g_' + p.s).value, mode = $('g_' + p.s + 'c').value;
+    if (p.mesh) { p.sc.remove(p.mesh); }
+    const g = getGeom(key, part); const cap = $('cap' + p.s);
+    if (!g) { p.mesh = null; cap.textContent = 'not available (pending)'; legend(p); return; }
+    colour(g, mode, part);
+    const mat = new THREE.MeshStandardMaterial({vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, clippingPlanes: [plane]});
+    p.mesh = new THREE.Mesh(g, mat); p.sc.add(p.mesh);
+    const src = key === 'solid' ? G.solid[part] : key === 'cfinal' ? G.cfinal[part] : key === 'dfinal' ? G.dfinal['default|' + part] : G.cfield[key.slice(7) + '|' + part];
+    cap.textContent = `${$('g_' + p.s).selectedOptions[0].textContent} · ${src.nf.toLocaleString()} triangles` + (src.faces_in ? ` (from ${src.faces_in.toLocaleString()})` : '');
+    legend(p, key, mode, part);
+  }
+  function setClip() { const ax = +$('g_axis').value, t = +$('g_clip').value; const part = $('g_part').value; const s = G.solid[part] || Object.values(G.cfield)[0]; if (!s) return;
+    if (ax < 0) { plane.normal.set(0, 0, -1); plane.constant = 1e6; return; } const n = [0, 0, 0]; n[ax] = -1; plane.normal.set(...n); plane.constant = s.lo[ax] + t * (s.hi[ax] - s.lo[ax]); }
+  function frame() { const part = $('g_part').value; const s = G.solid[part]; if (!s) return; const c = new THREE.Vector3(...[0, 1, 2].map(k => (s.lo[k] + s.hi[k]) / 2)); const dg = Math.hypot(...[0, 1, 2].map(k => s.hi[k] - s.lo[k]));
+    panes[0].ctl.target.copy(c); camera.position.set(c.x + dg * 0.45, c.y - dg * 0.6, c.z + dg * 0.45); camera.near = dg / 100; camera.far = dg * 20; camera.updateProjectionMatrix(); panes.forEach(p => p.ctl.update()); }
+  function setPart() { const part = $('g_part').value; const o = options(part);
+    const lv = $('g_l').value, rv = $('g_r').value; fillSel('g_l', o); fillSel('g_r', o);
+    $('g_l').value = o.some(x => x[0] === lv) && curPart ? lv : 'solid'; $('g_r').value = o.some(x => x[0] === rv) && curPart ? rv : (o.find(x => x[0] === 'cfield|default') ? 'cfield|default' : o[o.length - 1][0]);
+    if (part !== curPart) { curPart = part; frame(); } setClip(); panes.forEach(setPane); }
+  fillSel('g_part', PARTS, 'MBB');
+  $('g_part').onchange = setPart; $('g_l').onchange = () => setPane(panes[0]); $('g_r').onchange = () => setPane(panes[1]);
+  $('g_lc').onchange = () => setPane(panes[0]); $('g_rc').onchange = () => setPane(panes[1]);
+  $('g_axis').onchange = $('g_clip').oninput = setClip; $('g_reset').onclick = frame;
+  size(); setPart(); addEventListener('resize', size);
+  let visible = true; new IntersectionObserver(es => { visible = es.some(e => e.isIntersecting); }).observe($('v3l'));
+  (function loop() { requestAnimationFrame(loop); if (!visible) return; panes.forEach(p => p.r.render(p.sc, camera)); })();
+  return {recolour: () => panes.forEach(setPane)};
+})();
+
+// ---------------------------------------------------------------- modes viewer
+const MV = window.MV = (function () {
+  fillSel('m_part', PARTS, 'L-bracket');
+  function table() { const p = $('m_part').value; let h = '<table class="tbl"><thead><tr><th>tool · run</th><th>design</th><th class="n">λ1</th><th class="n">λ2</th><th class="n">λ3</th><th>tags (void / BC energy share)</th></tr></thead><tbody>';
+    let any = false;
+    [...D.cruns.map(r => ['cshell', r[0]]), ...D.druns.map(r => ['dshell', r[0]])].forEach(([t, r]) => { const e = R(t, r, p); if (!e.modes) return; any = true;
+      ['solid', 'final'].forEach(c => { const M = e.modes[c] || []; if (!M.length) return; h += `<tr><td>${t} · ${r}</td><td>${c}</td>${[0, 1, 2].map(j => `<td class="n">${M[j] ? fx(M[j].lam, 3) : '–'}</td>`).join('')}<td>${M.map(x => `${x.tag}${x.bc ? '+BC' : ''} (${fx(100 * x.void, 0)} / ${fx(100 * x.bcs, 0)} %)`).join('; ')}</td></tr>`; }); });
+    h += '</tbody></table>'; const pend = D.cruns.filter(r => R('cshell', r[0], p).done && !R('cshell', r[0], p).modes).length;
+    $('m_tbl').innerHTML = (any ? h : '<p class="note">no modes.json yet for this part</p>') + `<p class="note">${pend ? pend + ' finished cshell runs of this part have no modes.json yet (pending, B1 regeneration).' : ''} Solid rows of a solid-kept run repeat the reference.</p>`; }
+  if (!webglOK() || typeof THREE === 'undefined') { $('m_part').onchange = table; table(); return null; }
+  const el = $('v3m'); const r = new THREE.WebGLRenderer({antialias: true, alpha: true}); r.setPixelRatio(Math.min(2, devicePixelRatio)); el.appendChild(r.domElement);
+  const sc = new THREE.Scene(); const cam = new THREE.PerspectiveCamera(35, 1, 0.5, 5000); cam.up.set(0, 0, 1); const ctl = new THREE.OrbitControls(cam, r.domElement);
+  let pts = null, base = null, phi = null, diag = 1, playing = true, t0 = performance.now();
+  function size() { r.setSize(el.clientWidth, el.clientHeight); cam.aspect = el.clientWidth / el.clientHeight; cam.updateProjectionMatrix(); }
+  function load() {
+    const p = $('m_part').value, tool = $('m_tool').value, cs = $('m_case').value, j = +$('m_j').value; const M = D.geom.modes[tool + '|default|' + p]; const e = R(tool, 'default', p);
+    if (pts) { sc.remove(pts); pts = null; }
+    const cap = $('capm');
+    if (!M || !M[cs]) { cap.textContent = `${tool} default ${p} ${cs}: mode shapes not available (${e.done ? (cs === 'final' && !e.accepted ? 'solid kept: no final design' : 'pending') : 'run pending'})`; $('cbm').innerHTML = ''; table(); return; }
+    const m = M[cs]; const q = new Uint16Array(b64u8(m.X).buffer); base = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { const k = i % 3; base[i] = m.lo[k] + q[i] / 65535 * (m.hi[k] - m.lo[k]); }
+    const ph = new Int8Array(b64u8(m.phi[Math.min(j, m.phi.length - 1)]).buffer); phi = new Float32Array(ph.length); for (let i = 0; i < ph.length; i++) phi[i] = ph[i] / 127;
+    diag = Math.hypot(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3)); const col = new Float32Array(base.length);
+    for (let i = 0; i < m.n; i++) { const a = Math.hypot(phi[3 * i], phi[3 * i + 1], phi[3 * i + 2]); const c = lerpRamp(BLUE, a); col.set(c, 3 * i); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    pts = new THREE.Points(g, new THREE.PointsMaterial({size: diag / 260, vertexColors: true})); sc.add(pts);
+    const c = new THREE.Vector3((m.lo[0] + m.hi[0]) / 2, (m.lo[1] + m.hi[1]) / 2, (m.lo[2] + m.hi[2]) / 2); ctl.target.copy(c); cam.position.set(c.x + diag * .45, c.y - diag * .6, c.z + diag * .45); cam.near = diag / 100; cam.far = diag * 20; cam.updateProjectionMatrix(); ctl.update();
+    const row = e.modes && e.modes[cs] && e.modes[cs][j];
+    cap.textContent = `${tool} default · ${p} · ${cs} · mode ${j + 1}` + (row ? ` · λ = ${fx(row.lam, 3)} · ${row.tag}${row.bc ? ' + BC' : ''} (void ${fx(100 * row.void, 0)} %, BC ${fx(100 * row.bcs, 0)} %)` : '') + ` · ${m.n.toLocaleString()} of ${m.n_in ? m.n_in.toLocaleString() : '?'} surface points`;
+    $('cbm').innerHTML = cbarHTML(BLUE, '0', '1', '|φ| / max|φ| (mode shapes are scale-free)');
+    table();
+  }
+  ['m_part', 'm_tool', 'm_case', 'm_j'].forEach(i => $(i).onchange = load);
+  $('m_play').onclick = () => { playing = !playing; $('m_play').textContent = playing ? 'Pause' : 'Play'; };
+  size(); load(); addEventListener('resize', size);
+  let visible = true; new IntersectionObserver(es => { visible = es.some(e => e.isIntersecting); }).observe(el);
+  (function loop() { requestAnimationFrame(loop); if (!visible) return; if (pts && phi) { const a = playing ? Math.sin((performance.now() - t0) / 450) : 1; const A = a * (+$('m_amp').value) * 0.06 * diag; const P = pts.geometry.attributes.position.array; for (let i = 0; i < P.length; i++) P[i] = base[i] + A * phi[i]; pts.geometry.attributes.position.needsUpdate = true; } r.render(sc, cam); })();
+  return {recolour: () => {}};
+})();
+
+// ---------------------------------------------------------------- finish
+renderMath(); drawRegion(); sortable();
+let rt = null; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => CHARTS.forEach(c => { if (document.body.contains(c.el)) c.fn(c.el); }), 200); });
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawAll);
+</script>
+</body>
+</html>
