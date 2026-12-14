@@ -172,9 +172,15 @@ def main():
             vref = S['mass']['solid_g'] / (RHO * 1e6)
         else:
             vref = S.get('export', {}).get('volume_mm3') or S.get('mass', {}).get('V_final_mm3')
+            if vref is None and S.get('mass', {}).get('final_g'):      # dshell: SDF field volume x density
+                vref = S['mass']['final_g'] / (RHO * 1e6)
+        if vref is None:
+            raise SystemExit('S0: no reference volume in %s' % a.summary)
         s0['volume_ref_mm3'] = vref; s0['volume_ref_src'] = os.path.abspath(a.summary)
         s0['summary_mass_g'] = S.get('mass', {}).get('final_g')
         s0['summary_export'] = {k: S.get('export', {}).get(k) for k in ('watertight', 'shells', 'void_shells', 'volume_mm3')}
+        if 'final mesh' in S:
+            s0['summary_final_mesh'] = {k: S['final mesh'].get(k) for k in ('passed', 'watertight', 'shells', 'voids', 'volume_mm3', 'volume_rel_error')}
     if s0.get('volume_ref_mm3'):
         s0['volume_rel_err'] = s0['volume_mm3'] / s0['volume_ref_mm3'] - 1
     s0['pass'] = bool(s0['ok_topology'] and abs(s0.get('volume_rel_err', 0.0)) <= 0.005)
