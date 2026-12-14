@@ -146,7 +146,8 @@ def compute(r, final=None, refs=None, n_show=N_SHOW):
                 filled_mm3=0.0)
     designs = [("solid", "solid", base)]
     if final is not None and final.get("k") is not None:
-        designs.append(("final", final.get("role", "final"), lw.design(int(final["k"]), float(final["s"]))))
+        designs.append(("final", final.get("role", "final"), lw.design(int(final["k"]), float(final["s"]),
+                                                                       walls=final.get("walls"))))
     cfg = r.cfg
     J = dict(definition=dict(local=f"E_v > {TAG_SHARE:g} and E_v >= {TAG_RATIO:g} V_v: E_v = share of modal strain energy "
                                    "in cells within 3 t_min of an interior void surface (enclosed cavity), V_v = share "
@@ -198,7 +199,7 @@ def final_spec(lw_info: dict):
         return None, refs
     role = "final" if lw_info.get("accepted") else "best candidate (rejected; solid kept)"
     refs["final"] = sel.get("lam1")
-    return dict(k=sel["k"], s=sel["s"], role=role), refs
+    return dict(k=sel["k"], s=sel["s"], walls=sel.get("walls"), role=role), refs
 
 
 def modes_for_run_dir(run_dir: str, force: bool = False) -> dict | None:

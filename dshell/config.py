@@ -103,6 +103,15 @@ DEFAULTS = {
         "s_tol_mm": 0.05,              # refinement stops when the wall bracket is this narrow ...
         "mass_tol": 0.002,             # ... or its mass gap is this share of the solid's volume
         "check_steps": 2,              # wall increases tried when the check grid fails
+        "walls": "per_region",         # lightweight: "per_region" (one wall per hollow region, exact gradients + SLSQP;
+                                       # PLAN §13 C1) or "shared" (one common wall, the safeguarded secant above)
+        "max_wall_iterations": 25,     # per_region: FE evaluations (each with exact gradients) per optimised k
+        "wall_scale_steps": 2,         # per_region: Newton steps of the scalar wall scale after the OC resize
+        "wall_oc_eta": 0.5,            # per_region: OC damping exponent
+        "wall_g_tol": 1e-4,            # per_region: SLSQP constraints g <= -wall_g_tol (strictly feasible iterates)
+        "wall_ftol": 1e-5,             # per_region: SLSQP ftol on V/V0
+        "aggregate_ratio": 1.01,       # per_region: lambda2/lambda1 below this -> p-norm aggregate gradient (cshell)
+        "aggregate_p": 8.0,
     },
     "check": {                         # lightweight acceptance re-analysis on a finer FE grid (same design field)
         "enabled": True,
@@ -114,6 +123,8 @@ DEFAULTS = {
     },
     "fe": {
         "vf_min": 0.05,
+        "cell_fill": None,             # partial cells: None = "ramp" in lightweight mode (smooth, PLAN §13 C1), "subcell"
+                                       # in constant_mass (mean of sub-cell fractions, unchanged for the guard)
         "tol": 1e-8,
         "maxiter": 800,
     },
@@ -175,6 +186,10 @@ def validate(cfg: dict) -> None:
         raise ValueError("objective.type must be 'lightweight' or 'constant_mass'")
     if cfg["search"].get("mode", "lightweight") not in ("lightweight", "uniform"):
         raise ValueError("search.mode must be 'lightweight' or 'uniform'")
+    if cfg["search"].get("walls", "per_region") not in ("per_region", "shared"):
+        raise ValueError("search.walls must be 'per_region' or 'shared'")
+    if cfg["fe"].get("cell_fill") not in (None, "ramp", "subcell"):
+        raise ValueError("fe.cell_fill must be null, 'ramp' or 'subcell'")
     if cfg["search"]["max_fe_evaluations"] is None:
         cfg["search"]["max_fe_evaluations"] = (10 if o["type"] == "constant_mass" else
                                                8 if cfg["search"].get("mode") == "uniform" else 20)

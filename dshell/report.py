@@ -92,6 +92,34 @@ def _fmt(v, nd=4):
     return str(v)
 
 
+SOLID_MASS_REF_G = {"Cantilever": 63.5, "L-bracket": 43.7, "MBB": 88.8}   # Owen's reference masses (PLAN §13 C3)
+SOLID_MASS_RTOL = 0.01
+
+
+def mass_block(info: dict) -> dict:
+    """summary.json `mass`: solid (B-rep volume x density) and final mass in g, with the solid checked against the
+    reference mass of the part (keyed by config name) at 1 %."""
+    cfg = info.get("config") or {}
+    rho = (cfg.get("material") or {}).get("density_g_cm3")
+    g = info.get("geometry") or {}
+    solid = g.get("mass_g")
+    dec, best = info.get("decision") or {}, info.get("best") or {}
+    final = best.get("mass_g") if dec.get("accepted") else solid
+    name = info.get("name") or cfg.get("name")
+    ref = SOLID_MASS_REF_G.get(name)
+    if ref is None:                                  # renamed runs: match the STEP file "Solid <part>.step"
+        stem = os.path.splitext(os.path.basename(cfg.get("step_file") or ""))[0]
+        ref = next((v for k_, v in SOLID_MASS_REF_G.items() if stem in (k_, f"Solid {k_}")), None)
+    chk = None
+    if ref is not None and solid is not None:
+        err = (float(solid) - ref) / ref
+        chk = dict(reference_g=ref, relative_error=err, tolerance=SOLID_MASS_RTOL,
+                   status="pass" if abs(err) <= SOLID_MASS_RTOL else "FAIL")
+    return dict(solid_g=solid, final_g=final, density_g_cm3=rho, solid_source="B-rep volume x density",
+                final_source="SDF field volume x density" if dec.get("accepted") else "solid kept",
+                solid_reference_check=chk)
+
+
 def compute_summary(c: Ctx) -> dict:
     I = c.info
     base, best, dec = I.get("baseline") or {}, I.get("best") or {}, I.get("decision") or {}
@@ -106,6 +134,7 @@ def compute_summary(c: Ctx) -> dict:
                  "analytic faces": g.get("n_analytic"), "support faces": g.get("support_faces"),
                  "load faces": g.get("load_faces"), "force N": g.get("force_N")}
     seg = I.get("segmentation", {})
+    S["mass"] = mass_block(I)
     S["segmentation"] = {"joints": seg.get("n_joint"), "struts": seg.get("n_strut"), "mounts": seg.get("n_mount"),
                          "rank order (most shear-critical first)": I.get("rank_order")}
     lw = I.get("lightweight")
@@ -152,7 +181,14 @@ def compute_summary(c: Ctx) -> dict:
                                 "mode 1 energy shares": ref.get("mode1_shares"),
                                 "check grid": (lw.get("check") or {}).get("reference")}
         sel = lw.get("selected") or {}
+        wl = lw.get("walls") or {}
         S["lightweight result"] = {"accepted": lw.get("accepted"), "design k / wall s mm": [sel.get("k"), sel.get("s")],
+                                   "wall mode": wl.get("mode", "shared"),
+                                   "walls per region mm": sel.get("walls"),
+                                   "walls min / median / max mm": [sel.get("wall_min"), sel.get("wall_median"),
+                                                                   sel.get("wall_max")],
+                                   "hollow regions": len(sel.get("hollow_regions") or []),
+                                   "per-k wall optimisation": wl.get("per_k"),
                                    "mass saving": sel.get("saving"), "c/c*": sel.get("c_ratio"), "lambda1/lambda*": sel.get("lam_ratio"),
                                    "uniform shell (k = 0)": lw.get("uniform_shell"),
                                    "check attempts": (lw.get("check") or {}).get("attempts"),
@@ -610,7 +646,10 @@ def _lightweight_summary(c: Ctx, lw) -> dict:
     first = ((mj.get(fkey) or {}).get("modes") or [None])[0]
     S = {}
     S["constraints (final design)"] = {
-        "final design": (f"k = {C['sel'].get('k')}, s = {_fmt(C['sel'].get('s'))} mm" if C["accepted"] else "the original solid"),
+        "final design": ((f"k = {C['sel'].get('k')}, s = {_fmt(C['sel'].get('s'))} mm" if not C["sel"].get("walls") else
+                          f"k = {C['sel'].get('k')}, per-region walls {_fmt(C['sel'].get('wall_min'))} / "
+                          f"{_fmt(C['sel'].get('wall_median'))} / {_fmt(C['sel'].get('wall_max'))} mm (min/median/max)")
+                         if C["accepted"] else "the original solid"),
         "c/c* (opt grid)": fo.get("c_ratio"), "lambda1/lambda* (opt grid)": fo.get("lam_ratio"),
         "c/c* (check grid)": fc.get("c_ratio"), "lambda1/lambda* (check grid)": fc.get("lam_ratio"),
         "lambda1 (opt grid)": fo.get("lam1"),
@@ -634,11 +673,15 @@ def _lightweight_summary(c: Ctx, lw) -> dict:
         "sigma_y / sigma_UTS MPa": [mat.get("yield_MPa"), mat.get("uts_MPa")],
         "sigma_bar": "von Mises quantile of the design region (capacity.stress_quantile)",
         "solid sigma_bar MPa": ref.get("sigma_q"), "solid yield factor sigma_y/sigma_bar": ref.get("yield_factor"),
-        "solid strength factor sigma_UTS/sigma_bar": ref.get("strength_factor")}
+        "solid strength factor sigma_UTS/sigma_bar": ref.get("strength_factor"),
+        "solid lambda_Y = sigma_y/sigma_bar": ref.get("yield_factor"),
+        "solid lambda_S = sigma_UTS/sigma_bar": ref.get("strength_factor")}
     if sel:
         S["strength (reported only, not a constraint)"].update({
             f"{C['cand']} sigma_bar MPa": sel.get("sigma_q"), f"{C['cand']} yield factor": sel.get("yield_factor"),
-            f"{C['cand']} strength factor": sel.get("strength_factor")})
+            f"{C['cand']} strength factor": sel.get("strength_factor"),
+            f"{C['cand']} lambda_Y = sigma_y/sigma_bar": sel.get("yield_factor"),
+            f"{C['cand']} lambda_S = sigma_UTS/sigma_bar": sel.get("strength_factor")})
     if mj:
         B = {}
         for key, d in mj.items():
@@ -696,10 +739,11 @@ def fig_constraints(c: Ctx):
            "Strength (reported only, not a constraint)",
            f"sigma_y = {_fmt(mat.get('yield_MPa'))} MPa, sigma_UTS = {_fmt(mat.get('uts_MPa'))} MPa",
            f"solid: sigma_bar = {_fmt(ref.get('sigma_q'))} MPa,",
-           f"   yield factor {_fmt(ref.get('yield_factor'))}, strength factor {_fmt(ref.get('strength_factor'))}"]
+           f"   lambda_Y = sigma_y/sigma_bar {_fmt(ref.get('yield_factor'))}, lambda_S = sigma_UTS/sigma_bar "
+           f"{_fmt(ref.get('strength_factor'))}"]
     if sel:
         txt += [f"{C['cand']}: sigma_bar = {_fmt(sel.get('sigma_q'))} MPa,",
-                f"   yield factor {_fmt(sel.get('yield_factor'))}, strength factor {_fmt(sel.get('strength_factor'))}"]
+                f"   lambda_Y {_fmt(sel.get('yield_factor'))}, lambda_S {_fmt(sel.get('strength_factor'))}"]
     fkey = "final" if C["accepted"] else "solid"
     d = ((c.modes or {}).get("designs") or {}).get(fkey)
     if d and d["modes"]:
@@ -910,6 +954,55 @@ def fig_voids(c: Ctx):
     return fig
 
 
+def fig_walls(c: Ctx):
+    """Per-region walls of the final (or best rejected) design: regions coloured by wall on the part, and a bar chart."""
+    lw = c.info.get("lightweight") or {}
+    sel = lw.get("selected") or {}
+    W = sel.get("walls")
+    A = c.A
+    if not W or "seg_xyz" not in A:
+        return None
+    import matplotlib
+    from matplotlib.colors import Normalize
+    W = {int(k): float(v) for k, v in W.items()}
+    tf = float(c.info["config"]["manufacturing"]["t_min_mm"])
+    smax = float(c.info["config"]["design"]["max_offset_mm"])
+    cmap = matplotlib.colormaps["viridis"]
+    norm = Normalize(vmin=tf, vmax=max(max(W.values()), tf + 0.1))
+    P, L = A["seg_xyz"], A["seg_label"]
+    sub = np.random.default_rng(0).random(len(P)) < min(1.0, 60000 / max(len(P), 1))
+    P, L = P[sub], L[sub]
+    col = np.array([cmap(norm(W[int(l)])) if int(l) in W else (0.62, 0.62, 0.62, 1.0) for l in L])
+    fig = new_figure(15, 9)
+    gs = fig.add_gridspec(2, 3, height_ratios=[1.2, 1.0])
+    for j, (el, az, title) in enumerate(VIEWS):
+        ax = fig.add_subplot(gs[0, j], projection="3d")
+        ax.scatter(*P.T, c=col, s=1.2, depthshade=False, rasterized=True)
+        for r in c.regions:
+            if int(r["id"]) in W:
+                ax.text(r["cx"], r["cy"], r["cz"], str(int(r["id"])), fontsize=6)
+        _equal3d(ax, P)
+        ax.view_init(el, az)
+        ax.set_title(title, fontsize=9)
+    ax = fig.add_subplot(gs[1, :])
+    sm = matplotlib.cm.ScalarMappable(norm=norm, cmap=cmap)
+    fig.colorbar(sm, ax=ax, label="wall s_r mm (3D views: grey = solid)")
+    ids = sorted(W, key=lambda i: -W[i])
+    ax.bar(range(len(ids)), [W[i] for i in ids], color=[cmap(norm(W[i])) for i in ids])
+    ax.axhline(tf, color="k", lw=0.8, ls=":", label=f"t_floor = {tf:g} mm")
+    ax.axhline(smax, color=C_BAD, lw=0.8, ls=":", label=f"upper bound {smax:g} mm")
+    kinds = {int(r["id"]): r["kind"] for r in c.regions}
+    ax.set_xticks(range(len(ids)), [f"{i}\n{kinds.get(i, '')[:1]}" for i in ids], fontsize=6.5)
+    ax.set_ylabel("wall mm")
+    ax.set_xlabel("hollow region (id, s = strut / j = joint)")
+    ax.legend(fontsize=7)
+    role = "final design" if lw.get("accepted") else "best candidate (rejected; solid kept)"
+    fig.suptitle(f"Per-region walls, {role}: k = {sel.get('k')}, {len(W)} hollow regions, walls "
+                 f"{_fmt(sel.get('wall_min'))} / {_fmt(sel.get('wall_median'))} / {_fmt(sel.get('wall_max'))} mm "
+                 f"(min/median/max), saving {100 * (sel.get('saving') or 0):.2f} %", fontsize=10)
+    return fig
+
+
 def fig_timing(c: Ctx):
     t = c.info.get("timings") or {}
     if not t:
@@ -1011,6 +1104,7 @@ FIGURES = [
     ("09_sections", fig_sections),
     ("10_best_stress", fig_best_fe),
     ("11_design_map", fig_render_final),
+    ("11a_walls_per_region", fig_walls),
     ("12_voids_escape_holes", fig_voids),
     ("13_timing", fig_timing),
 ]

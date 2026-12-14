@@ -18,6 +18,18 @@ is reported as the yield and strength factors.
   4 check       best feasible design and the solid on the check grid (FE check.fe_factor * sdf_mm) with m = 0, and the
                 design with m = 0 on the optimisation grid; on failure s is raised (up to check_steps times)
   5 decide      accept only if both grids pass with m = 0 and the mass saving is positive; else keep the solid
+
+Per-region walls (search.walls = "per_region", the default; PLAN §13 C1; "shared" keeps the single wall above): after the
+screen, the n_refine best k (by predicted V*, then by least violation) are optimised with one wall s_r in [t_floor,
+max_offset_mm] per hollow region, d(x) = sum_r s_r w_r(x) (field.region_weights_active):
+  a start      every wall at the screen's predicted s*(k) (else its upper screen wall), with exact gradients
+  b OC resize  s_r <- s_r (B_r / B)^eta, B_r = (-dc/ds_r) / (dV/ds_r) the strain energy per unit mass of region r
+               (B its volume-weighted mean), then one scalar scale of all walls (Newton on the binding requirement with
+               the exact gradient, up to search.wall_scale_steps evaluations) so that it is just met
+  c SLSQP      min V/V0 s.t. g_c <= -wall_g_tol, g_l <= -wall_g_tol, bounds on the scaled walls, exact gradients
+               (dshell/sensitivity.py); at most search.max_wall_iterations FE evaluations per k (a-c together)
+Then the best feasible design of all evaluations goes through the same check (4; on failure every wall is raised by one
+factor) and decision (5).
 """
 from __future__ import annotations
 
@@ -28,7 +40,11 @@ import traceback
 import numpy as np
 from scipy.optimize import brentq
 
-from . import util
+from . import buckling, sensitivity, util
+
+
+class _Budget(Exception):
+    pass
 
 
 def _peak_rss_gb():
@@ -46,6 +62,15 @@ class Lightweight:
         self.budget = int(self.cfg["search"]["max_fe_evaluations"])
         self.n_budgeted = 0
         self.best_cell = None      # (key, met) whose cell arrays are kept
+        self.wcache = {}           # k -> per-region wall weights (field.region_weights_active)
+        self.grads = {}            # per-region evaluation key -> exact gradients (dV, dlnc, dlnlam)
+        self.wall_used = {}        # k -> FE evaluations spent on its per-region walls
+        self.walls_log = []        # per k: start, OC, scale, SLSQP summary
+
+    @property
+    def per_region(self):
+        sc = self.cfg["search"]
+        return sc.get("walls", "per_region") == "per_region" and sc.get("mode", "lightweight") != "uniform"
 
     # ---------------- requirements and constraints ----------------
     def requirements(self, c0, lam0):
@@ -92,23 +117,47 @@ class Lightweight:
         th, ri, _, _ = self.fields(k)
         return self.r.grid.volume_active(self.r.grid.psi_active(th, ri, s))
 
-    def design(self, k, s, clean=True):
+    def design(self, k, s, clean=True, walls=None):
+        """Design (k, s) with the shared wall s, or with per-region walls (dict region id -> wall; s is then only a
+        label, the median wall)."""
         g = self.r.grid
         th, ri, solid, hollow = self.fields(k)
-        psi_a = g.psi_active(th, ri, s)
+        d_a, wd = None, None
+        if walls is not None:
+            wd = {int(i): float(walls[i] if i in walls else walls[str(i)]) for i in hollow}
+            d_a = g.offset_active(self.weights(k), [wd[i] for i in hollow])
+            mk = lambda forced: g.psi_active_walls(th, ri, d_a, forced)
+        else:
+            mk = lambda forced: g.psi_active(th, ri, s, forced)
+        psi_a = mk(None)
         forced_a, filled, voids = None, 0.0, []
         if clean:
             full = g.full_psi(psi_a)
             fill, _, _ = g.small_voids(full, self.cfg["manufacturing"]["void_min_mm3"])
             if fill.any():
                 forced_a = fill.ravel()[g.active]
-                psi_a = g.psi_active(th, ri, s, forced_a)
+                psi_a = mk(forced_a)
                 filled = float(forced_a.sum() * g.h ** 3)
                 full = g.full_psi(psi_a)
             _, voids, _ = g.small_voids(full, 0.0)
             del full
         return dict(k=k, solid=solid, hollow=hollow, s=float(s), psi_a=psi_a, forced_a=forced_a, voids=voids,
-                    filled_mm3=filled, volume=g.volume_active(psi_a), original=False, theta_a=th, rin_a=ri, feasible=True)
+                    filled_mm3=filled, volume=g.volume_active(psi_a), original=False, theta_a=th, rin_a=ri, feasible=True,
+                    walls=wd, d_a=d_a)
+
+    def weights(self, k):
+        """Per-region wall weights of family k (cached), with the shared-wall identity sum_r w_r = 1 - theta logged."""
+        if k not in self.wcache:
+            r = self.r
+            th, _, _, hollow = self.fields(k)
+            t0 = time.time()
+            W = r.grid.region_weights_active(r.seg.label_ext_c, hollow, self.cfg["design"]["transition_mm"],
+                                             r.mount_zone_c, r.mount_mask_c if r.mount_ids else None)
+            err = float(np.max(np.abs(r.grid.offset_active(W, np.ones(len(hollow))) - (1.0 - th)))) if len(th) else 0.0
+            r.log(f"  walls k = {k}: {len(hollow)} hollow regions, {sum(len(p) for p, _ in W) / 1e6:.2f}M weights, "
+                  f"max |sum_r w_r - (1 - theta)| = {err:.1e} ({time.time() - t0:.0f} s)")
+            self.wcache[k] = W
+        return self.wcache[k]
 
     def sweep(self):
         """Per k: hollowable volume H_k, upper wall s_up (saving > 0 below it, capped at max_offset_mm), s_hi (half of
@@ -194,7 +243,17 @@ class Lightweight:
                     yield_factor=met["yield_factor"], strength_factor=met["strength_factor"], lam_s=met["lam_s"],
                     lam_E=met["lam_E"], lam_L=met["lam_L"], filled_mm3=d.get("filled_mm3", 0.0),
                     n_voids=len(d.get("voids") or []), fe_time=met["fe_time"], buckling_time=met.get("buckling_time"),
-                    ndof=met["ndof"], cg_iterations=met["cg_iterations"], solid_regions=d["solid"], hollow_regions=d["hollow"])
+                    ndof=met["ndof"], cg_iterations=met["cg_iterations"], solid_regions=d["solid"], hollow_regions=d["hollow"],
+                    **self.wall_summary(d))
+
+    @staticmethod
+    def wall_summary(d):
+        w = d.get("walls")
+        if not w:
+            return dict(walls=None, wall_min=None, wall_median=None, wall_max=None)
+        v = np.array(list(w.values()), float)
+        return dict(walls={str(i): round(float(x), 5) for i, x in w.items()}, wall_min=float(v.min()),
+                    wall_median=float(np.median(v)), wall_max=float(v.max()))
 
     def _keep_cell(self, key, row, met):
         """Keep the per-cell arrays only for the lightest feasible evaluation so far."""
@@ -209,7 +268,8 @@ class Lightweight:
             met["cell"] = None
 
     def k_rows(self, k):
-        return sorted([v[0] for kk, v in self.evals.items() if kk[0] == k and v[0] is not None], key=lambda x: x["s"])
+        return sorted([v[0] for kk, v in self.evals.items() if kk[0] == k and v[0] is not None and v[0].get("walls") is None],
+                      key=lambda x: x["s"])
 
     # ---------------- search stages ----------------
     def predict(self, k):
@@ -290,6 +350,199 @@ class Lightweight:
         f = [v[0] for v in self.evals.values() if v[0]["feasible"]]
         return min(f, key=lambda x: x["volume"]) if f else None
 
+    # ---------------- per-region walls (PLAN §13 C1) ----------------
+    def evaluate_walls(self, k, svec, stage, budgeted=True):
+        """FE + buckling + exact gradients of the per-region design (k, s-vector in fields(k) hollow order).
+        Returns (row, grads) or (None, None) when the k's wall budget is spent or the FE fails."""
+        r, cfg = self.r, self.cfg
+        tf, smax = float(cfg["manufacturing"]["t_min_mm"]), float(cfg["design"]["max_offset_mm"])
+        hollow = self.fields(k)[3]
+        sv = np.clip(np.asarray(svec, float), tf, smax)
+        key = (k, tuple(np.round(sv, 4).tolist()))
+        if key in self.evals:
+            return self.evals[key][0], self.grads.get(key)
+        used = self.wall_used.get(k, 0)
+        if budgeted and used >= int(cfg["search"]["max_wall_iterations"]):
+            return None, None
+        d = self.design(k, float(np.median(sv)), walls=dict(zip(hollow, sv)))
+        label = f"k{k:02d}_w{used + 1:02d}"
+        r.stage = stage
+        t0 = time.time()
+        try:
+            met = r.analyse(d, label, buckle=True, warm=self.warm_opt, keep_state=True)
+            st, warm = met.pop("_state"), met.pop("_warm", None)
+            gr = self.gradients(k, d, met, st, warm)
+            del st, warm
+        except Exception as e:
+            r.log(f"  {label}: FE failed: {e}")
+            r.notes.append(f"{label}: FE failed: {traceback.format_exc()}")
+            return None, None
+        finally:
+            self.wall_used[k] = used + 1
+            self.counts[stage] = self.counts.get(stage, 0) + 1
+        row = self.row(k, d, met, self.req_opt, stage, "opt")
+        row.update(aggregate=gr["info"]["aggregate"], t_grad=gr["t"])
+        ws = self.wall_summary(d)
+        r.history[-1].update(c_ratio=row["c_ratio"], lam_ratio=row["lam_ratio"], n_hollow=len(hollow),
+                             s_min=ws["wall_min"], s_median=ws["wall_median"], s_max=ws["wall_max"],
+                             walls=";".join(f"{i}:{x:.4f}" for i, x in zip(hollow, sv)), lam_aggregate=gr["info"]["aggregate"],
+                             adjoint_iterations=gr["info"]["adjoint_iterations"], t_grad_s=gr["t"],
+                             t_static_s=r.history[-1]["t_static_s"])
+        self.evals[key] = (row, met)
+        self.grads[key] = gr
+        self.rows.append(row)
+        self._keep_cell(key, row, met)
+        r.log(f"  [{stage}] k = {k:2d}, walls {ws['wall_min']:.3f}/{ws['wall_median']:.3f}/{ws['wall_max']:.3f} mm "
+              f"(min/med/max): V/V0 = {row['V_ratio']:.4f}, c/c* = {row['c_ratio']:.4f}, lambda1/lambda* = "
+              f"{row['lam_ratio']:.4f}, G = {row['G']:+.4f} {'feasible' if row['feasible'] else ''}  "
+              f"({time.time() - t0:.0f} s, grad {gr['t']:.0f} s{', aggregate' if gr['info']['aggregate'] else ''}; "
+              f"{self.wall_used[k]}/{cfg['search']['max_wall_iterations']})")
+        return row, gr
+
+    def gradients(self, k, d, met, st, warm):
+        """dV/ds_r, d ln c/ds_r and d ln lambda1/ds_r (exact; aggregate for close modes) on the optimisation grid."""
+        cfg, g = self.cfg, self.r.grid
+        t0 = time.time()
+        mesh = st["mesh"]
+        b, mat, sc = cfg["buckling"], cfg["material"], cfg["search"]
+        dV, J = sensitivity.wall_jacobian(g, d["theta_a"], d["rin_a"], d["d_a"], d["forced_a"], self.weights(k), None,
+                                          mesh, st["fe_k"])
+        bk = met.get("buckling") or {}
+        if warm is not None and bk.get("mu"):
+            mask = buckling.stress_mask(mesh, st["fixed_xyz"], b["exclude_bc_mm"], b["vf_min"])
+            dc_e, dl_e, info = sensitivity.cell_sensitivities(mesh, st["sol"], mat["E_MPa"], mat["nu"], bk["mu"], warm.phi,
+                                                              mask, agg_ratio=float(sc["aggregate_ratio"]),
+                                                              p=float(sc["aggregate_p"]))
+        else:
+            dc_e, _, info = sensitivity.cell_sensitivities(mesh, st["sol"], mat["E_MPa"], mat["nu"], [], None, None)
+            dl_e = np.zeros(mesh.n_cells)
+        return dict(dV=dV, dlnc=(J.T @ dc_e) / met["compliance"], dlnlam=J.T @ dl_e, info=info, t=time.time() - t0)
+
+    def rank_for_walls(self, ks, pred):
+        """k values for the per-region optimisation: predicted-feasible ones by V*(k), then by the least violation G at
+        the screen's upper wall."""
+        def key(k):
+            if pred.get(k) is not None:
+                return (0, self.volume(k, pred[k]))
+            rows = self.k_rows(k)
+            return (1, min([x["G"] for x in rows], default=np.inf))
+        return sorted(ks, key=key)
+
+    def optimise_walls(self, k, s0):
+        from scipy.optimize import minimize
+        r, cfg = self.r, self.cfg
+        sc = cfg["search"]
+        tf, smax = float(cfg["manufacturing"]["t_min_mm"]), float(cfg["design"]["max_offset_mm"])
+        hollow = self.fields(k)[3]
+        n = len(hollow)
+        V0 = r.V0_field
+        gtol = float(sc["wall_g_tol"])
+        L = smax - tf
+        rec = dict(k=k, n_hollow=n, s_start=float(s0), evaluations=0)
+        self.walls_log.append(rec)
+        self.wall_used[k] = 0
+        r.log(f"  walls k = {k}: {n} hollow regions, start: every wall {s0:.3f} mm; budget {sc['max_wall_iterations']}")
+
+        def ev(sv, stage="walls"):
+            row, gr = self.evaluate_walls(k, sv, stage)
+            if row is None:
+                raise _Budget()
+            return row, gr
+
+        def Gval(row):
+            return max(row["g_c"], max(row["g_lam"], -10.0))
+
+        def Ggrad(row, gr):
+            return gr["dlnc"] if row["g_c"] >= row["g_lam"] else -gr["dlnlam"]
+        try:
+            # a: start
+            s_st = np.full(n, float(np.clip(s0, tf, smax)))
+            row0, g0 = ev(s_st, "walls_start")
+            # b: OC resize (strain energy per unit mass), then one scalar scale onto the binding requirement
+            dV = g0["dV"]
+            Bc = np.maximum(-g0["dlnc"] * row0["compliance"], 0.0)
+            ok = dV > 1e-9 * V0
+            s_oc = s_st.copy()
+            if ok.any() and np.sum(dV[ok] * Bc[ok] / dV[ok]) > 0:
+                B = Bc[ok] / dV[ok]
+                Bm = float(np.sum(dV[ok] * B) / np.sum(dV[ok]))
+                s_oc[ok] = np.clip(s_st[ok] * np.maximum(B / Bm, 1e-3) ** float(sc["wall_oc_eta"]), tf, smax)
+            rec["s_oc"] = dict(min=float(s_oc.min()), median=float(np.median(s_oc)), max=float(s_oc.max()))
+            # linear prediction of each constraint along s(alpha) = clip(alpha s_oc) from the start's gradients
+
+            def glin(alpha):
+                sa = np.clip(alpha * s_oc, tf, smax)
+                return max(row0["g_c"] + g0["dlnc"] @ (sa - s_st),
+                           max(row0["g_lam"], -10.0) - g0["dlnlam"] @ (sa - s_st))
+            a_lo, a_hi = tf / s_oc.max(), smax / s_oc.min()
+            if glin(a_hi) > -gtol:
+                alpha = a_hi
+            elif glin(a_lo) <= -gtol:
+                alpha = a_lo
+            else:
+                for _ in range(60):
+                    am = np.sqrt(a_lo * a_hi)
+                    a_lo, a_hi = (am, a_hi) if glin(am) > -gtol else (a_lo, am)
+                alpha = a_hi
+            s_cur = np.clip(alpha * s_oc, tf, smax)
+            row, gr = ev(s_cur, "walls_oc")
+            for _ in range(int(sc["wall_scale_steps"])):       # Newton on ln alpha with the exact gradient
+                G = Gval(row)
+                if -0.02 <= G <= -gtol + 1e-12:
+                    break
+                free = (s_cur > tf + 1e-9) & (s_cur < smax - 1e-9)
+                slope = float(Ggrad(row, gr)[free] @ s_cur[free])
+                if not np.isfinite(slope) or abs(slope) < 1e-9:
+                    break
+                da = float(np.clip(-(G + 2 * gtol) / slope, -0.7, 0.7))
+                s_new = np.clip(s_cur * np.exp(da), tf, smax)
+                if np.allclose(s_new, s_cur):
+                    break
+                s_cur = s_new
+                row, gr = ev(s_cur, "walls_oc")
+            rec["scaled"] = dict(alpha=float(alpha), V_ratio=row["V_ratio"], G=row["G"], feasible=row["feasible"])
+            # c: SLSQP on scaled walls x in [0, 1]
+            cand = [v[0] for kk, v in self.evals.items() if kk[0] == k and v[0].get("walls") is not None]
+            feas = [x for x in cand if x["feasible"]]
+            st_row = min(feas, key=lambda x: x["volume"]) if feas else min(cand, key=lambda x: x["G"])
+            x0 = np.clip((np.array([st_row["walls"][str(i)] for i in hollow]) - tf) / L, 0.0, 1.0)
+
+            def S(x):
+                return tf + L * np.clip(x, 0.0, 1.0)
+
+            def fun(x):
+                rw, g_ = ev(S(x))
+                return rw["V_ratio"], g_["dV"] * L / V0
+
+            def con(x):
+                rw, _ = ev(S(x))
+                return -np.array([rw["g_c"], max(rw["g_lam"], -10.0)]) - gtol
+
+            def jac(x):
+                rw, g_ = ev(S(x))
+                return -np.vstack([g_["dlnc"], -g_["dlnlam"]]) * L
+            res = minimize(fun, x0, jac=True, method="SLSQP", bounds=[(0.0, 1.0)] * n,
+                           constraints=[dict(type="ineq", fun=con, jac=jac)],
+                           options=dict(maxiter=int(sc["max_wall_iterations"]), ftol=float(sc["wall_ftol"])))
+            rec["slsqp"] = dict(status=int(res.status), message=str(res.message), nit=int(res.nit))
+            r.log(f"  walls k = {k}: SLSQP {res.message} ({res.nit} iterations)")
+        except _Budget:
+            rec["slsqp"] = dict(rec.get("slsqp") or {}, message="wall budget spent")
+            r.log(f"  walls k = {k}: budget of {sc['max_wall_iterations']} evaluations spent")
+        except Exception as e:                                  # an optimiser failure is logged; evaluations are kept
+            rec["slsqp"] = dict(message=f"failed: {type(e).__name__}: {e}")
+            r.log(f"  walls k = {k}: optimiser failed: {e}")
+            r.notes.append(f"walls k = {k}: {traceback.format_exc()}")
+        rows = [v[0] for kk, v in self.evals.items() if kk[0] == k and v[0].get("walls") is not None]
+        feas = [x for x in rows if x["feasible"]]
+        rec["evaluations"] = self.wall_used.get(k, 0)
+        rec["best"] = None if not feas else {kk: min(feas, key=lambda x: x["volume"])[kk]
+                                              for kk in ("V_ratio", "saving", "c_ratio", "lam_ratio", "wall_min",
+                                                         "wall_median", "wall_max")}
+        r.log(f"  walls k = {k}: " + (f"best feasible V/V0 = {rec['best']['V_ratio']:.4f} (walls "
+                                      f"{rec['best']['wall_min']:.3f}/{rec['best']['wall_median']:.3f}/"
+                                      f"{rec['best']['wall_max']:.3f} mm)" if feas else "no feasible design"))
+
     # ---------------- run ----------------
     def run(self):
         r, cfg = self.r, self.cfg
@@ -368,10 +621,19 @@ class Lightweight:
                 p = pred.get(k)
                 r.log(f"  screen k = {k}: predicted s* = {p if p is None else round(p, 3)} mm"
                       + (f", V*/V0 = {self.volume(k, p) / r.V0_field:.4f}" if p is not None else " (infeasible)"))
-            # ---- 3 refine ---------------------------------------------------------------------
-            ranked = sorted([k for k in ks if pred.get(k) is not None], key=lambda k: self.volume(k, pred[k]))
-            for k in ranked[:int(cfg["search"]["n_refine"])]:
-                self.refine(k)
+            # ---- 3 refine (shared wall) or per-region walls -----------------------------------
+            if self.per_region:
+                smax = float(cfg["design"]["max_offset_mm"])
+                for k in self.rank_for_walls(ks, pred)[:int(cfg["search"]["n_refine"])]:
+                    s0 = pred.get(k)
+                    if s0 is None:
+                        rows_k = self.k_rows(k)
+                        s0 = rows_k[-1]["s"] if rows_k else 0.5 * (tf + smax)
+                    self.optimise_walls(k, min(max(s0, tf), smax))
+            else:
+                ranked = sorted([k for k in ks if pred.get(k) is not None], key=lambda k: self.volume(k, pred[k]))
+                for k in ranked[:int(cfg["search"]["n_refine"])]:
+                    self.refine(k)
         elif not r.base["buckling"]["converged"]:
             r.log("  reference buckling did not converge: no search (the solid is kept)")
         else:
@@ -394,21 +656,24 @@ class Lightweight:
         # ---- 5 decide and write ---------------------------------------------------------------
         if accepted:
             fr = final
-            reason = (f"hollow design k = {fr['k']}, s = {fr['s']:.3f} mm saves {100 * fr['saving']:.2f} % mass with "
+            wtxt = (f"s = {fr['s']:.3f} mm" if not fr.get("walls") else
+                    f"per-region walls {fr['wall_min']:.3f}/{fr['wall_median']:.3f}/{fr['wall_max']:.3f} mm (min/median/max)")
+            reason = (f"hollow design k = {fr['k']}, {wtxt} saves {100 * fr['saving']:.2f} % mass with "
                       f"c/c* = {fr['c_ratio']:.4f}, lambda1/lambda* = {fr['lam_ratio']:.4f} on the optimisation grid "
                       f"and both requirements met on the check grid")
         sel = final if accepted else best
         r.decision = dict(accepted=bool(accepted), best_k=sel["k"] if sel else None, best_s=sel["s"] if sel else None,
-                          saving=sel["saving"] if sel else None, reason=reason, best_J=None)
+                          saving=sel["saving"] if sel else None, reason=reason, best_J=None,
+                          best_walls=sel.get("walls") if sel else None)
         r.log(f"  decision: {'HOLLOW design accepted' if accepted else 'keep the original SOLID part'} -- {reason}")
         r.evaluations = self.rows
         best_t = None
         if sel is not None:
-            key = (sel["k"], round(sel["s"], 4))
+            key = self.key_of(sel)
             met = self.evals[key][1] if key in self.evals else None
             if met is not None and met.get("cell") is None:
                 met = self._reanalyse_cells(sel)
-            best_t = (sel, self.design(sel["k"], sel["s"]), met)
+            best_t = (sel, self.design(sel["k"], sel["s"], walls=sel.get("walls")), met)
         r.lw_info = self.info(sel, accepted)
         t0 = time.time()
         r.write_outputs(best_t, accepted)
@@ -439,16 +704,26 @@ class Lightweight:
         r.log(f"[dshell] done in {time.time() - t_all:.0f} s -> {r.out}")
         return r.decision
 
+    def key_of(self, row):
+        if row.get("walls"):
+            hollow = self.fields(row["k"])[3]
+            return (row["k"], tuple(np.round([row["walls"][str(i)] for i in hollow], 4).tolist()))
+        return (row["k"], round(row["s"], 4))
+
     def _reanalyse_cells(self, row):
         """Cell arrays of the selected design (normally kept; recomputed if they were dropped)."""
         self.r.stage = "selected"
-        met = self.r.analyse(self.design(row["k"], row["s"]), "selected", buckle=False)
+        met = self.r.analyse(self.design(row["k"], row["s"], walls=row.get("walls")), "selected", buckle=False)
         return met
 
     def check_stage(self, best):
         r, cfg = self.r, self.cfg
         k, s = best["k"], best["s"]
         s_up = self.sweep_by_k[k]["s_upper"]
+        tf, smax = float(cfg["manufacturing"]["t_min_mm"]), float(cfg["design"]["max_offset_mm"])
+        hollow = self.fields(k)[3]
+        sv = np.array([best["walls"][str(i)] for i in hollow]) if best.get("walls") else None
+        gr = self.grads.get(self.key_of(best)) if sv is not None else None
         if not cfg["check"]["enabled"]:
             self.check["note"] = "check grid disabled: acceptance on the optimisation grid only (m = 0)"
             return (best, None) if best["pass_m0"] and best["saving"] > 0 else (None, "no saving")
@@ -468,7 +743,7 @@ class Lightweight:
         opt_row = best
         why = None
         for attempt in range(int(cfg["search"]["check_steps"]) + 1):
-            d = self.design(k, s)
+            d = self.design(k, s, walls=None if sv is None else dict(zip(hollow, sv)))
             r.stage = "check"
             met = r.analyse(d, f"k{k:02d}_s{s:.3f}_check", fe_k=kc, buckle=True, warm=warm_c)
             met.pop("_warm", None)
@@ -478,10 +753,11 @@ class Lightweight:
             met["cell"] = None
             self.rows.append(crow)
             if attempt > 0:
-                opt_row = self.evaluate(k, s, "check_opt", budgeted=False)
+                opt_row = (self.evaluate(k, s, "check_opt", budgeted=False) if sv is None else
+                           self.evaluate_walls(k, sv, "check_opt", budgeted=False)[0])
             ok_opt = bool(opt_row is not None and opt_row["pass_m0"])
             ok_chk = crow["pass_m0"]
-            self.check["attempts"].append(dict(s=s, check_c_ratio=crow["c_ratio"], check_lam_ratio=crow["lam_ratio"],
+            self.check["attempts"].append(dict(s=s, walls=crow.get("walls"), check_c_ratio=crow["c_ratio"], check_lam_ratio=crow["lam_ratio"],
                                                check_pass=ok_chk, opt_pass=ok_opt, saving=crow["saving"]))
             r.log(f"  check {attempt}: s = {s:.3f} mm: check grid c/c* = {crow['c_ratio']:.4f}, lambda1/lambda* = "
                   f"{crow['lam_ratio']:.4f} ({'pass' if ok_chk else 'FAIL'}); optimisation grid (m = 0) "
@@ -490,6 +766,24 @@ class Lightweight:
                 if opt_row["saving"] <= 0:
                     return None, "the design that passes both grids saves no mass"
                 return opt_row, None
+            if sv is not None:                    # per-region walls: raise every wall by one factor
+                viol, slope = 0.0, 1.0
+                for key_, sign, gk in (("c_ratio", 1, "dlnc"), ("lam_ratio", -1, "dlnlam")):
+                    v = sign * np.log(max(crow[key_], 1e-300))
+                    if opt_row is not None:
+                        v = max(v, sign * np.log(max(opt_row[key_], 1e-300)))
+                    if v > viol:
+                        viol = v
+                        sl = abs(float(gr[gk] @ sv)) if gr is not None else 0.0
+                        slope = sl if sl > 1e-3 else 1.0
+                f = max(float(np.exp(1.25 * viol / slope)), 1.0 + float(cfg["search"]["s_tol_mm"]) / max(float(sv.mean()), tf))
+                sv_new = np.minimum(sv * f, smax)
+                why = (f"check grid c/c* = {crow['c_ratio']:.4f}, lambda1/lambda* = {crow['lam_ratio']:.4f} with walls x "
+                       f"{f:.3f}" + ("" if ok_opt else "; optimisation grid fails with m = 0"))
+                if np.all(sv >= smax - 1e-9) or attempt == int(cfg["search"]["check_steps"]):
+                    break
+                sv, s = sv_new, float(np.median(sv_new))
+                continue
             # raise the wall: violation / local ln-ln slope of the violated constraint(s) of this k (opt grid)
             viol, slope = 0.0, 1.0
             for key_, sign in (("c_ratio", 1), ("lam_ratio", -1)):
@@ -536,7 +830,7 @@ class Lightweight:
     def info(self, sel, accepted):
         def strip(req):
             return {k: (float(v) if isinstance(v, (float, np.floating)) else v) for k, v in req.items()}
-        k0 = [v[0] for kk, v in self.evals.items() if kk[0] == 0 and v[0]["feasible"]]
+        k0 = [v[0] for kk, v in self.evals.items() if kk[0] == 0 and v[0]["feasible"] and not v[0].get("walls")]
         uni = min(k0, key=lambda x: x["volume"]) if k0 else None
         rb = self.base.get("buckling") or {}
         return dict(
@@ -546,11 +840,18 @@ class Lightweight:
                            buckling_converged=rb.get("converged"), buckling_iterations=rb.get("iterations"),
                            buckling_residual=rb.get("residual"), lams=rb.get("lams"), mode1_shares=rb.get("mode1_shares"),
                            modes_near_bc=rb.get("flagged_near_bc"), yield_factor=self.base["yield_factor"],
-                           strength_factor=self.base["strength_factor"], sigma_q=self.base["sigma_q"]),
+                           strength_factor=self.base["strength_factor"], sigma_q=self.base["sigma_q"],
+                           lambda_Y=self.base["yield_factor"], lambda_S=self.base["strength_factor"],
+                           strength_factor_names="lambda_Y = sigma_y/sigma_bar (yield_factor), lambda_S = "
+                                                 "sigma_UTS/sigma_bar (strength_factor)"),
             check=self.check, accepted=bool(accepted),
-            selected=None if sel is None else {k: sel[k] for k in ("k", "s", "V_ratio", "saving", "mass_g", "c_ratio",
-                                                                   "lam_ratio", "lam1", "compliance", "yield_factor",
-                                                                   "strength_factor", "sigma_q", "hollow_regions")},
+            selected=None if sel is None else {k: sel.get(k) for k in ("k", "s", "V_ratio", "saving", "mass_g", "c_ratio",
+                                                                       "lam_ratio", "lam1", "compliance", "yield_factor",
+                                                                       "strength_factor", "sigma_q", "hollow_regions",
+                                                                       "walls", "wall_min", "wall_median", "wall_max")},
+            selected_lambda_Y_S=None if sel is None else [sel.get("yield_factor"), sel.get("strength_factor")],
+            walls=dict(mode="per_region" if self.per_region else "shared", per_k=self.walls_log,
+                       budget_per_k=int(self.cfg["search"]["max_wall_iterations"]) if self.per_region else None),
             uniform_shell=None if uni is None else {k: uni[k] for k in ("s", "V_ratio", "saving", "c_ratio", "lam_ratio")},
             evaluations=dict(counts=self.counts, budget=self.budget, budgeted_used=self.n_budgeted))
 
