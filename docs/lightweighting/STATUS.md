@@ -34,9 +34,12 @@
 | B3 region map (provisional) | 9eaeb32 | pre-study dshell segmentation; area sums vs summary ≤ 4.6e-5; rerun after dshell array 9385748 (command in region_map.py docstring / analyst note) | final (rerun with study segmentation, ≤ 1.7e-4) |
 | B1/B2 dshell report | c2b033f (merged) | `python -m dshell modes`; mode page + c*/λ* pages; 18 passed (9389473); λ1 from modes vs runs ≤ 6e-12 on all 18; re-tag array 9389472 | pass |
 | Report | 94dfd78 + scripts | `docs/cshell/reports/lightweight_requirements.html` (13.2 MB, 58/60 part-runs); rebuild `sbatch docs/lightweighting/scripts/report_job.sh` | built (pending: uniformwall2, cshell modes) |
+| C3/C4 cshell (mass check, λ_Y/λ_S labels) | e17b18b | CPU job 9393506: lwreq/lightweight/finalise/report tests, no F/E | pass; back-fill after regen 9390390 |
 | STEP export (D7) | bf5104f | 9381468: MBB LW1 3.76 M → 200 k faces, STEP vol rel −1.3e-4, 5.3 min, 5.8 GB | pass |
 
 ## Jobs and agents in flight
+- dshell per-region walls developer (PLAN §13 C1/C2, `study/lwr-dshell-walls`, worktree `.../worktrees/shell-lightweighting-dwalls`, 22 slots) → rw_* runs.
+- cshell mode regeneration 9390390 (39 run dirs) → then `backfill_mass_check.py` on runs_cshell/LWR/*/*, report rebuild.
 | Job ID / agent | Snapshot commit | What | Submitted | Watcher → triggers |
 |---|---|---|---|---|
 | developer (dshell) | d66c538 → `study/lwr-dshell` | P0, P1, P3 dshell + §11 | 2026-12-14 | completion notification → merge, P4 (8 slots) |
