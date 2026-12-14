@@ -1,8 +1,9 @@
 """
 Watertight multi-shell export of a design field (final_design.stl / best_candidate.stl) and the re-export command.
 
-    python -m dshell export <run_dir> [...]     ->  final_design.stl (old one kept as final_design_raw.stl),
-                                                    final_design.step, run_info/summary `final mesh` block
+    python -m dshell export <run_dir> [...]     ->  final_design.stl, final_design.step, run_info/summary `final mesh`
+                                                    block (the pre-export STL, STEP, run_info and summary are kept
+                                                    once as *_raw.*)
 
 Method (`watertight_mesh`):
   1. pad psi (> 0 void) by one cell of void, so no surface is cut open by the grid boundary;
@@ -285,6 +286,10 @@ def export_run_dir(run_dir: str, step: bool = True) -> dict:
     vmin = float(r.cfg["manufacturing"]["void_min_mm3"])
     stl = os.path.join(run_dir, "final_design.stl")
     raw = os.path.join(run_dir, "final_design_raw.stl")
+    for a, b in (("final_design.step", "final_design_raw.step"), ("run_info.json", "run_info_raw.json"),
+                 ("summary.json", "summary_raw.json")):                  # keep the pre-export files once
+        if os.path.isfile(os.path.join(run_dir, a)) and not os.path.isfile(os.path.join(run_dir, b)):
+            shutil.copyfile(os.path.join(run_dir, a), os.path.join(run_dir, b))
     if os.path.isfile(stl) and not os.path.isfile(raw):
         shutil.copyfile(stl, raw)
         try:
