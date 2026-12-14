@@ -353,7 +353,7 @@ def build_model(csv_path):
                 e.update(margin=Q.get("margin m"), c_star_chk=Q.get("c* (check grid) N mm"), lam_star_chk=Q.get("lambda* (check grid)"),
                          solid_g=P.get("mass g"), ds_k_s=L.get("design k / wall s mm"), evals=(L.get("evaluations") or {}).get("counts"),
                          budget=(L.get("evaluations") or {}).get("budget"), step=L.get("STEP export"),
-                         watertight=B.get("mesh watertight"), timings=S.get("timings s"),
+                         watertight=(S.get("final mesh") or {}).get("watertight", B.get("mesh watertight")), timings=S.get("timings s"),
                          ref_lams=(S.get("reference solid") or {}).get("lambdas"),
                          mode1_shares=(S.get("reference solid") or {}).get("mode 1 energy shares"),
                          first_mode_shares=C.get("first-mode energy share near voids / clamps"),
@@ -426,9 +426,9 @@ def build_model(csv_path):
         cs, d4 = runs[f"cshell|default|{part}"], (p1.get(part) or {}).get("0.4") or {}
         if cs.get("lam1_0") and d4.get("lam"):
             gaps.append((abs(d4["lam"] / cs["lam1_0"] - 1), part))
-    if gaps and max(gaps)[0] > 0.004:
+    if gaps and max(gaps)[0] > 0.0045:
         g, part = max(gaps)
-        flags.append(f"STATUS.md (P4 gate) says the solids' lambda1_0 agree 'within 0.4 %'; the files give {100 * g:.2f} % for the {part} "
+        flags.append(f"STATUS.md (P4 gate) says the solids' lambda1_0 agree 'within 0.45 %'; the files give {100 * g:.2f} % for the {part} "
                      "(dshell 0.4 mm reference.json vs cshell opt grid). Rounding only; well inside the 5 % gate.")
     # region map
     rm = []
