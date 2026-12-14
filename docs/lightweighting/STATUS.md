@@ -91,7 +91,7 @@ Merged into the study branch: walls (3a9a712), cshell report (conflicts resolved
 
 ## Known problems
 - cshell `summary.json` `governing` in lightweight runs was the old strength/buckling soft-min label ("buckling" while c binds). Fixed for future runs (governing = binding requirement); the report derives it from c/c* and λ1/λ*.
-- dshell final meshes (e.g. L-bracket) are not watertight, so their STEP is not a closed solid. Limitation for the Abaqus re-analysis.
+- FIXED 2026-12-14 (study/lwr-watertight, aeba65d, merged 6bf8d78): dshell meshes are watertight multi-shell and STEPs are closed solids; all 18 accepted runs re-exported (array 9414371; suite 28 passed, 9414379). Checked independently (job 9416006): L-bracket 2 shells, MBB 3 shells, every edge used twice, mass vs summary −0.07 %. Record: docs/lightweighting/watertight_export.md.
 - Global/local tag: even the normalised rule (E_v > 0.5 and E_v ≥ 1.5 V_v) tags the L-bracket shell's strut-bow modes local (E_v/V_v 1.7–2.2; the solid mounts dilute V_v). Kept as provisional, with E_v and V_v reported; open question for Owen (per-region normalisation, or a cross-section-distortion measure, THEORY §4.4(c)).
 - Session restarted ~11:10 UTC; the dshell agent was auto-restarted; the cshell-ablation agent's report was lost (its commit 642b66b carries the results).
 - none yet

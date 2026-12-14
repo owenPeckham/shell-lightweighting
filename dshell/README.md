@@ -168,3 +168,16 @@ mostly single-threaded): constant-mass L-bracket at FE 0.8 mm 6.3 min, 4.0 GB; a
 `docs/lightweighting/dshell_HANDOVER.md`.
 
 The three Study 1 parts (44-89 g) took 15-23 minutes each on a 0.4 mm grid, peaking at 2.4-4.5 GB of RAM on 2 cores; set grid.sdf_mm=0.5 to roughly halve memory on smaller machines. Most of the time goes on the 10 FE solves, each 30-70 s at 0.3-0.65 million DOF.
+
+## Watertight export (2026-12-14)
+
+`final_design.stl` and `best_candidate.stl` are watertight, manifold multi-shell solids: the outer body plus each sealed void as an inward-facing shell. `final_design.step` is a closed, valid solid. The method (`dshell/export.py`, on by default):
+
+1. pad ψ by one void cell and nudge |ψ| < 1e-3 h off zero;
+2. Lewiner marching cubes, split into shells;
+3. drop shells (and anything nested in them) under `manufacturing.void_min_mm3`;
+4. orient: outer shell positive, voids negative signed volume;
+5. check watertightness, manifold edges, winding and volume against the design;
+6. fall back to a winding-number signed-distance remesh at h/2 if a check fails.
+
+The STEP is built per shell (`MakeShapeOnMesh` → `MakeSolid` → `ShapeFix_Solid`, BRepCheck). Re-export an existing run with `python -m dshell export <run_dir>`. CGAL alpha-wrap was considered and rejected: it wraps from outside and fills sealed voids. Record and per-run table: `docs/lightweighting/watertight_export.md` (18 accepted study runs: watertight, volume error −0.06 to −0.07 %).

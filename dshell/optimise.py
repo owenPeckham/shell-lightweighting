@@ -455,9 +455,13 @@ class Run:
         if best is not None:
             row, d, met = best
             psi = self.psi_full(d)
-            m = self.grid.export_mesh(psi, os.path.join(out, "best_candidate.stl"))
-            self.best_mesh_info = dict(volume=float(m.volume), area=float(m.area), n_faces=int(len(m.faces)),
-                                       watertight=bool(m.is_watertight), bodies=int(len(m.split(only_watertight=False))))
+            from . import export                         # watertight multi-shell surface (dshell/export.py)
+            mi = export.export_design_mesh(psi, self.grid.h, self.grid.lo, os.path.join(out, "best_candidate.stl"),
+                                           float(self.cfg["manufacturing"]["void_min_mm3"]))
+            self.best_mesh_full = mi
+            self.best_mesh_info = dict(volume=mi["volume_mm3"], area=mi["area_mm2"], n_faces=mi["faces"],
+                                       watertight=mi["watertight"], bodies=mi["shells"], voids=mi["voids"],
+                                       volume_rel_error=mi.get("volume_rel_error"), passed=mi["passed"])
             self.slice_centre = self._slice_centre(d)
             arrays.update(self._slices(psi, "best"))
             arrays.update(self._theta_slices(d))
@@ -466,10 +470,14 @@ class Run:
             for k_, v_ in (met["cell"] or {}).items():
                 arrays[f"best_cell_{k_}"] = v_
         else:
-            self.best_mesh_info, self.escape = None, []
+            self.best_mesh_info, self.escape, self.best_mesh_full = None, [], None
         final = os.path.join(out, "final_design.stl")
+        self.final_mesh_info = None
         if accepted:
             shutil.copyfile(os.path.join(out, "best_candidate.stl"), final)
+            if self.best_mesh_full is not None:
+                from . import export
+                self.final_mesh_info = export.summary_block(self.best_mesh_full)
         else:
             shutil.copyfile(os.path.join(out, "original.stl"), final)
         if not hasattr(self, "slice_centre"):
@@ -607,6 +615,8 @@ class Run:
         info.update(wall_time_s=time.time() - self.t_start, peak_rss_GB=util.peak_rss_gb())
         if getattr(self, "lw_info", None) is not None:
             info["lightweight"] = self.lw_info
+        if getattr(self, "final_mesh_info", None) is not None:
+            info["final_mesh"] = self.final_mesh_info
         util.write_csv(os.path.join(out, "history.csv"), self.history)
         util.write_json(os.path.join(out, "run_info.json"), info)
 

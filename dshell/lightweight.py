@@ -823,6 +823,9 @@ class Lightweight:
                 info = geometry.mesh_to_step(os.path.join(r.out, "final_design.stl"), out,
                                              int(cfg["export"]["step_max_triangles"]))
                 r.lw_info["step_export"] = dict(info, time_s=time.time() - t0)
+                if getattr(r, "best_mesh_full", None) is not None:
+                    from . import export
+                    r.final_mesh_info = export.summary_block(r.best_mesh_full, info)
                 r.log(f"  STEP export: {info} ({time.time() - t0:.0f} s)")
             else:
                 import shutil
