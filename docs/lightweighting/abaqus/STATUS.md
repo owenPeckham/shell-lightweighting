@@ -46,12 +46,18 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 - S0 solids [measured, login-node check]: watertight, 1 shell each; tessellated volume vs OCC −0.045 / −0.031 /
   −0.059 % (Cantilever 60 996, L-bracket 41 972, MBB 85 326 mm³).
 
+- S0 bundle (gate passed) [measured, 20877534, runs/<tag>_s1/<tag>_s1_mesh.json]: all 10 watertight, consistent
+  winding, one positive shell; volume vs the tool's summary 0.0000 % for every surface. Shells (voids): solid STL 1 (0);
+  cshell default Cantilever 2 (1), L-bracket 2 (1), MBB 3 (2); uniform shell L-bracket 2 (1); dfamon 1 (0) each (escape
+  holes, voids open). Faces 78–173 k (solid STL), 1.7–4.1 M (designs). The tools' solid volume is 0.10–0.14 % below
+  the STEP's OCC volume (60 941 vs 61 023 mm³ Cantilever).
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
 | S1 mesh, 20 rows (solid STEP/STL, cshell-default, uniform; 2 scales), 8 h / 96 GB, %20 | 20877535 | 3394a11 | watch_array → S1 gate, S2 pilot on first solids |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
-| S0 bundle surfaces (10, incl. dfamon) | 20877534 | 3394a11 | bg watcher → S0 table |
+| ~~S0 bundle surfaces (10, incl. dfamon)~~ done, PASS | 20877534 | 3394a11 | bg watcher → S0 table |
 | bundle re-upload check (dshell) | bg shell, every 20 min until 04:22Z | – | transfer=2 → verify, S0–S6 dshell |
 
 ## Licences and slots
