@@ -8,9 +8,10 @@ grid (the same model as the run: K_sigma excluded within buckling.exclude_bc_mm 
 the first three positive modes (lambda_1 <= lambda_2 <= lambda_3) are kept.
 
 Tag (shared definition with the cshell report): with U_e = 1/2 phi_e^T K_e phi_e the modal strain energy of cell e,
-  - **local**  if more than 50 % of sum U_e lies in cells within 3 * manufacturing.t_min_mm (3.6 mm) of an interior void
-    surface (an enclosed cavity: void not connected to the outside of the grid), else **global** (the solid has no
-    cavity, so all its modes are global);
+  - **local**  iff E_v > 0.5 and E_v >= 1.5 V_v, else **global**; E_v = share of sum U_e in cells within
+    3 * manufacturing.t_min_mm (3.6 mm) of an interior void surface (an enclosed cavity: void not connected to the
+    outside of the grid), V_v = share of the material volume (fill * h^3) in the same cells (the solid has no cavity,
+    V_v = 0: all its modes are global; a thin shell with V_v ~ 0.9 is local only if E_v >= 1.35);
   - also **BC** if more than 50 % lies in cells within buckling.exclude_bc_mm (2 mm) of a clamped node.
 Distances are from FE cell centres: to the nearest cavity sample of the SDF grid (Euclidean distance transform, sdf_mm
 resolution, minimum over the FE cell's block) and to the nearest clamped FE node.
@@ -31,18 +32,27 @@ import numpy as np
 
 N_SHOW = 3
 TAG_SHARE = 0.5
+TAG_RATIO = 1.5
 LAM_RTOL = 1e-3
 
 
-def classify(energy, near_void, near_clamp, share: float = TAG_SHARE) -> dict:
-    """Tag one mode from its per-cell strain energy and two boolean cell masks."""
+def classify(energy, near_void, near_clamp, volume=None, share: float = TAG_SHARE, ratio: float = TAG_RATIO) -> dict:
+    """Tag one mode from its per-cell strain energy, per-cell material volume and two boolean cell masks.
+
+    E_v = energy share near voids, V_v = material-volume share of the same cells (volume None: uniform).
+    local iff E_v > share and E_v >= ratio * V_v (energy concentrated near voids beyond their volume share);
+    BC iff the energy share near clamps > share."""
     e = np.asarray(energy, float)
+    nv = np.asarray(near_void, bool)
+    vol = np.ones_like(e) if volume is None else np.asarray(volume, float)
     tot = max(float(e.sum()), 1e-300)
-    sv = float(e[np.asarray(near_void, bool)].sum() / tot)
+    sv = float(e[nv].sum() / tot)
+    vv = float(vol[nv].sum() / max(float(vol.sum()), 1e-300))
     sb = float(e[np.asarray(near_clamp, bool)].sum() / tot)
-    tag = "local" if sv > share else "global"
+    tag = "local" if (sv > share and sv >= ratio * vv) else "global"
     bc = bool(sb > share)
-    return dict(tag=tag, bc=bc, label=tag + (" + BC" if bc else ""), void_share=sv, bc_share=sb)
+    return dict(tag=tag, bc=bc, label=tag + (" + BC" if bc else ""), void_share=sv, void_volume_share=vv,
+                void_ratio=float(sv / vv) if vv > 0 else (float("inf") if sv > 0 else None), bc_share=sb)
 
 
 def cavity_distance(grid, psi, mesh, fe_k) -> tuple[np.ndarray, float]:
@@ -108,7 +118,7 @@ def mode_set(r, design, label, fe_k=None, warm=None, n_show=N_SHOW):
     for i, j in enumerate(pos):
         phi = phi_all[:, :, j]
         e = buckling.mode_energy(mesh, phi, mat["E_MPa"], mat["nu"])
-        m = classify(e, near_void, near_clamp)
+        m = classify(e, near_void, near_clamp, mesh.vf)
         m.update(j=i + 1, lam=float(1.0 / mu[j]), residual=float(res[j]) if j < len(res) and res[j] is not None else None)
         modes.append(m)
         amp = float(np.abs(phi).max()) or 1.0
@@ -138,8 +148,10 @@ def compute(r, final=None, refs=None, n_show=N_SHOW):
     if final is not None and final.get("k") is not None:
         designs.append(("final", final.get("role", "final"), lw.design(int(final["k"]), float(final["s"]))))
     cfg = r.cfg
-    J = dict(definition=dict(local=f"> {100 * TAG_SHARE:.0f} % of modal strain energy within 3 t_min of an interior "
-                                   "void surface (enclosed cavity)",
+    J = dict(definition=dict(local=f"E_v > {TAG_SHARE:g} and E_v >= {TAG_RATIO:g} V_v: E_v = share of modal strain energy "
+                                   "in cells within 3 t_min of an interior void surface (enclosed cavity), V_v = share "
+                                   "of material volume in the same cells",
+                             ratio=TAG_RATIO,
                              BC=f"> {100 * TAG_SHARE:.0f} % within exclude_bc_mm of a clamped node",
                              local_radius_mm=3.0 * float(cfg["manufacturing"]["t_min_mm"]),
                              exclude_bc_mm=float(cfg["buckling"]["exclude_bc_mm"]), share=TAG_SHARE,

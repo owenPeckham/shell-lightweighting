@@ -67,8 +67,10 @@ strength factors. The heuristic Euler-strut/plate capacities of the constant-mas
 table on that page. `08a_buckling_modes` shows the first three linear buckling modes (solid row, final row; deformed
 surface cells coloured by |phi|) with lambda_j and a tag:
 
-- **local** if > 50 % of the modal strain energy (U_e = 1/2 phi_e^T K_e phi_e) lies in cells within 3 t_min (3.6 mm) of an
-  interior void surface (enclosed cavity), else **global** (the solid has no cavity: all its modes are global);
+- **local** if E_v > 0.5 and E_v >= 1.5 V_v, else **global**. E_v = share of the modal strain energy
+  (U_e = 1/2 phi_e^T K_e phi_e) in cells within 3 t_min (3.6 mm) of an interior void surface (enclosed cavity), V_v = share
+  of the material volume in the same cells. The ratio keeps a thin shell (V_v ~ 0.9) from being local just because all of
+  it is near the cavity. The solid has no cavity (V_v = 0): all its modes are global. E_v, V_v, E_v/V_v are reported;
 - **+ BC** if > 50 % lies within `buckling.exclude_bc_mm` (2 mm) of a clamped node.
 
 The modes come from `python -m dshell modes` (`dshell/modes.py`; `modes.json`, `modes.npz`, `modes.log`), which `run`

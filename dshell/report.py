@@ -596,7 +596,8 @@ def _mode_tags(c: Ctx, key):
     d = ((c.modes or {}).get("designs") or {}).get(key)
     if not d:
         return None
-    return [f"lambda{m['j']} = {m['lam']:.5g} [{m['label']}; void {100 * m['void_share']:.0f} %, "
+    return [f"lambda{m['j']} = {m['lam']:.5g} [{m['label']}; E_v {100 * m['void_share']:.0f} %, "
+            f"V_v {100 * (m.get('void_volume_share') or 0):.0f} %, E_v/V_v {_fmt(m.get('void_ratio'), 3)}, "
             f"BC {100 * m['bc_share']:.0f} %]" for m in d["modes"]]
 
 
@@ -614,7 +615,8 @@ def _lightweight_summary(c: Ctx, lw) -> dict:
         "c/c* (check grid)": fc.get("c_ratio"), "lambda1/lambda* (check grid)": fc.get("lam_ratio"),
         "lambda1 (opt grid)": fo.get("lam1"),
         "first-mode tag": None if first is None else first["label"],
-        "first-mode energy share near voids / clamps": None if first is None else [first["void_share"], first["bc_share"]],
+        "first-mode E_v / V_v / E_v:V_v / BC share": None if first is None else [
+            first["void_share"], first.get("void_volume_share"), first.get("void_ratio"), first["bc_share"]],
         "acceptance": "c/c* <= 1 and lambda1/lambda* >= 1 on both grids (m = 0)",
         "search target": f"c/c* <= 1/(1+m), lambda1/lambda* >= 1+m (m = {_fmt(m)})"}
     S["requirements"] = {"c* mode / lambda* mode": [ro.get("c_mode"), ro.get("lambda_mode")], "margin m": m,
@@ -643,8 +645,10 @@ def _lightweight_summary(c: Ctx, lw) -> dict:
             B[f"{key} ({d.get('role')}) modes"] = _mode_tags(c, key)
             if "lam1_rel_diff" in d:
                 B[f"{key} lambda1 vs run (rel diff)"] = d["lam1_rel_diff"]
-        B["tag rule"] = (f"local: > 50 % of modal strain energy within {_fmt(c.modes['definition']['local_radius_mm'])} mm "
-                         f"(3 t_min) of an interior void surface, else global; + BC: > 50 % within "
+        B["tag rule"] = (f"local: E_v > 0.5 and E_v >= {_fmt(c.modes['definition'].get('ratio', 1.5))} V_v (E_v, V_v = "
+                         f"shares of modal strain energy and of material volume within "
+                         f"{_fmt(c.modes['definition']['local_radius_mm'])} mm (3 t_min) of an interior void surface), "
+                         f"else global; + BC: > 50 % of the energy within "
                          f"{_fmt(c.modes['definition']['exclude_bc_mm'])} mm of a clamped node")
         S["buckling modes (opt grid)"] = B
     else:
@@ -764,13 +768,15 @@ def fig_modes(c: Ctx):
             role = d.get("role", key)
             hdr = role if key == "solid" else (f"{role}: k = {d.get('k')}, s = {_fmt(d.get('s'))} mm")
             ax.set_title(f"{hdr}\nmode {mo['j']}: lambda{mo['j']} = {mo['lam']:.5g}  [{mo['label'].upper()}]\n"
-                         f"energy near voids {100 * mo['void_share']:.0f} %, near clamps {100 * mo['bc_share']:.0f} %",
+                         f"E_v {100 * mo['void_share']:.0f} %, V_v {100 * (mo.get('void_volume_share') or 0):.0f} %, "
+                         f"E_v/V_v {_fmt(mo.get('void_ratio'), 3)}, near clamps {100 * mo['bc_share']:.0f} %",
                          fontsize=8)
     if sc is not None:
         fig.colorbar(sc, ax=fig.axes, shrink=0.5, label="|phi| / max |phi| (surface cells, deformed x 6 % of diagonal)")
     df = J["definition"]
-    fig.suptitle(f"{c.name}: linear buckling modes 1-3 on the optimisation grid. Tag: LOCAL if > 50 % of the modal strain "
-                 f"energy lies within {df['local_radius_mm']:g} mm (3 t_min) of an interior void surface, else GLOBAL; "
+    fig.suptitle(f"{c.name}: linear buckling modes 1-3 on the optimisation grid. Tag: LOCAL if E_v > 0.5 and E_v >= "
+                 f"{df.get('ratio', 1.5):g} V_v (shares of modal strain energy and of material volume within "
+                 f"{df['local_radius_mm']:g} mm = 3 t_min of an interior void surface), else GLOBAL;\n"
                  f"+BC if > 50 % within {df['exclude_bc_mm']:g} mm of a clamp", fontsize=9)
     return fig
 
