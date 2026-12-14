@@ -32,3 +32,9 @@ taper15,mbb,design.taper_mm=1.5
 taper6,cantilever,design.taper_mm=6
 taper6,l_bracket,design.taper_mm=6
 taper6,mbb,design.taper_mm=6
+Pmode_dfamoff,cantilever,requirements.capacity=P
+Pmode_dfamoff,l_bracket,requirements.capacity=P
+Pmode_dfamoff,mbb,requirements.capacity=P
+dfamon,cantilever,manufacturing.t_min_mm=1.5 manufacturing.wall_bias_mm=0.2 manufacturing.void_min_mm=3.0 manufacturing.void_min_mm3=30 export.escape_holes=true
+dfamon,l_bracket,manufacturing.t_min_mm=1.5 manufacturing.wall_bias_mm=0.2 manufacturing.void_min_mm=3.0 manufacturing.void_min_mm3=30 export.escape_holes=true
+dfamon,mbb,manufacturing.t_min_mm=1.5 manufacturing.wall_bias_mm=0.2 manufacturing.void_min_mm=3.0 manufacturing.void_min_mm3=30 export.escape_holes=true

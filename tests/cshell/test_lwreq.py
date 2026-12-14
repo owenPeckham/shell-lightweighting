@@ -104,3 +104,15 @@ def test_gamma_makes_constraint_exact(model):
     ab = dict(base, c_star=2 * base["C0"], lam_star=0.5 * base["lam_star"], lam_gamma=gam)   # absolute references
     o2 = m.fe_eval(rho, st, ab, base["c"])
     assert o2["c_ratio"] == pytest.approx(out["c_ratio"] / 2) and o2["lam1_ratio"] == pytest.approx(2 * out["lam1_ratio"])
+
+
+def test_capacity_mode_P_constraints():
+    """requirements.capacity = "P": PR #4's P/P0 constraint in place of λ1 (comparison runs only)."""
+    from types import SimpleNamespace
+    from cshell.optimise import PhaseModel
+    c = copy.deepcopy(config.DEFAULTS)
+    st = PhaseModel.settings(SimpleNamespace(ctx=SimpleNamespace(cfg=c), phase=0), 0.0)
+    assert st.constraints == ("floor_K", "floor_L")
+    c["requirements"]["capacity"] = "P"
+    st = PhaseModel.settings(SimpleNamespace(ctx=SimpleNamespace(cfg=c), phase=0), 0.0)
+    assert st.constraints == ("floor_K", "floor_P") and st.w_P > 0 and st.buckling

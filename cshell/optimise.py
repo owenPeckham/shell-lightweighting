@@ -362,7 +362,8 @@ class PhaseModel:
         if not cap["buckling"]:
             cons = tuple(x for x in cons if x != "buckling")
         if lw:                                     # docs/lightweighting: c ≤ c*/(1+m), λ1 ≥ (1+m)λ*; no strength
-            cons = ("floor_K", "floor_L")
+            pmode = (c.get("requirements") or {}).get("capacity", "lambda1") == "P"
+            cons = ("floor_K", "floor_P") if pmode else ("floor_K", "floor_L")   # "P": PR #4 comparison runs
         elif typ == "weighted" and o.get("floors_as_constraints", False):   # §8: K/K0 ≥ f_K, P/P0 ≥ f_P (MMA)
             cons = ("floor_K",) + (("floor_P",) if w_P > 0 else ())
             if w_P > 0 and o.get("floor_strength") is not None:     # σ_PN/σ_PN0 ≤ 1/f_S
@@ -713,6 +714,8 @@ def evaluate(ctx: Context, xi, phase: int, shift=None, D_comp: float | None = No
             extra = {}
             if lw:                                # acceptance (docs/lightweighting R3): c ≤ c*, λ1 ≥ λ*, margin 0
                 floors = dict(c=bool(fe["c_ratio"] <= 1.0), lam1=bool(fe["lam1_ratio"] >= 1.0))
+                if (cfg.get("requirements") or {}).get("capacity", "lambda1") == "P":   # PR #4 comparison: P/P0
+                    floors = dict(c=floors["c"], P=bool(P >= 1.0))
                 fe["J"] = 1.0 - V / model.V0
                 m = cfg["material"]
                 sb, sb0 = fe["quantile"], base["quantile0"]   # σ̄: 0.995 quantile of von Mises (THEORY §4.4(b))

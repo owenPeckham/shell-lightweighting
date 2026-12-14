@@ -26,7 +26,9 @@ DEFAULTS = {
     # λ1/λ* ≥ 1+margin. c*, λ* null = relative: the solid analysed by the same pipeline on the same grid; numbers =
     # absolute (N·mm; λ1 raw, no knock-down). Acceptance: both with margin 0 on both grids and a positive mass saving.
     "requirements": {"margin": 0.02, "c_star_Nmm": None, "lambda_star": None,
-                     "lambda1_damping": 0.5},     # γ = μ1/μ̃ normaliser of the λ1 p-norm: geometric damping per iterate
+                     "lambda1_damping": 0.5,
+                     "capacity": "lambda1"},     # "lambda1" (default) | "P": PR #4's P/P0 ≥ 1+m (soft-min of strength
+                                                 # p-norm and buckling, relative to the solid) in place of λ1 ≥ (1+m)λ*     # γ = μ1/μ̃ normaliser of the λ1 p-norm: geometric damping per iterate
     # DfAM features off by default (PLAN R8); the minimum wall is a resolution floor, 3 elements of the finest FE grid
     # (3 × 0.4 mm = 1.2 mm), and v_min is numerics only (2 elements). Chapter 8 / previous values: t_min_mm 1.5 (MJF
     # printability), wall_bias_mm 0.2 (as-built wall), void_min_mm 3.0, void_min_mm3 30, export.escape_holes true.
