@@ -151,15 +151,44 @@ def submesh(V, T, F, face_ids):
 
 
 def decimate(V: np.ndarray, F: np.ndarray, max_triangles: int):
-    """Edge-collapse decimation (libigl) to at most max_triangles; returns (V, F) unchanged if already small enough."""
+    """Edge-collapse decimation (libigl decimate, else qslim) to at most max_triangles; (V, F) unchanged if small."""
     if len(F) <= max_triangles:
         return V, F
     import igl
-    out = igl.decimate(np.ascontiguousarray(V, np.float64), np.ascontiguousarray(F, np.int64), int(max_triangles))
-    ok, U, G = out[0], out[1], out[2]
-    if not ok and len(G) == 0:
-        raise RuntimeError("igl.decimate failed")
-    return np.asarray(U), np.asarray(G)
+    Vd, Fd = np.ascontiguousarray(V, np.float64), np.ascontiguousarray(F, np.int32)
+    for fn in (igl.decimate, getattr(igl, "qslim", None)):
+        if fn is None:
+            continue
+        try:
+            out = fn(Vd, Fd, int(max_triangles))
+        except Exception:
+            continue
+        arrs = [np.asarray(x) for x in out if not isinstance(x, (bool, np.bool_))]   # (ok,) U, G, J, I by version
+        if len(arrs) >= 2 and arrs[0].ndim == 2 and arrs[1].ndim == 2 and 0 < len(arrs[1]) <= max_triangles:
+            return arrs[0], arrs[1]
+    raise RuntimeError("libigl decimation failed (non-manifold mesh?)")
+
+
+def cluster_decimate(V: np.ndarray, F: np.ndarray, max_triangles: int):
+    """Vertex-clustering decimation (no manifold requirement): merge vertices on a grid of cell delta, drop degenerate
+    and duplicate faces; delta grows until <= max_triangles. Returns (V, F, delta)."""
+    ext = float(np.max(np.ptp(V, axis=0)))
+    e = np.linalg.norm(V[F[:, 1]] - V[F[:, 0]], axis=1).mean()
+    delta = max(e * np.sqrt(len(F) / max_triangles), 1e-9)
+    for _ in range(30):
+        q = np.floor((V - V.min(0)) / delta).astype(np.int64)
+        _, rep, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
+        inv = inv.ravel()
+        cnt = np.bincount(inv)
+        Vc = np.stack([np.bincount(inv, V[:, k]) / cnt for k in range(3)], 1)
+        Fc = inv[F]
+        ok = (Fc[:, 0] != Fc[:, 1]) & (Fc[:, 1] != Fc[:, 2]) & (Fc[:, 0] != Fc[:, 2])
+        Fc = Fc[ok]
+        Fc = Fc[np.unique(np.sort(Fc, 1), axis=0, return_index=True)[1]]
+        if len(Fc) <= max_triangles or delta > ext:
+            return Vc, Fc, delta
+        delta *= 1.1
+    return Vc, Fc, delta
 
 
 def mesh_to_step(stl_path: str, step_path: str, max_triangles: int = 200000) -> dict:
@@ -176,7 +205,17 @@ def mesh_to_step(stl_path: str, step_path: str, max_triangles: int = 200000) -> 
     from OCP.TopAbs import TopAbs_SHELL
     m = trimesh.load(stl_path, process=True)
     n_in = len(m.faces)
-    V, F = decimate(m.vertices, m.faces, max_triangles)
+    dec = "none" if n_in <= max_triangles else "libigl edge collapse"
+    try:
+        V, F = decimate(m.vertices, m.faces, max_triangles)
+    except RuntimeError:
+        trimesh.repair.fill_holes(m)
+        try:
+            V, F = decimate(m.vertices, m.faces, max_triangles)
+            dec = "libigl edge collapse (after hole filling)"
+        except RuntimeError:
+            V, F, delta = cluster_decimate(np.asarray(m.vertices), np.asarray(m.faces), max_triangles)
+            dec = f"vertex clustering, cell {delta:.3f} mm (mesh not manifold for libigl)"
     md = trimesh.Trimesh(V, F, process=True)
     shape, method = None, None
     try:
@@ -213,4 +252,4 @@ def mesh_to_step(stl_path: str, step_path: str, max_triangles: int = 200000) -> 
     if w.Write(step_path) != IFSelect_RetDone:
         raise RuntimeError(f"STEP write failed: {step_path}")
     return dict(triangles_in=int(n_in), triangles_step=int(len(md.faces)), watertight=bool(md.is_watertight),
-                volume_mm3=float(md.volume), method=method, solid=solid)
+                volume_mm3=float(md.volume), volume_in_mm3=float(m.volume), decimation=dec, method=method, solid=solid)

@@ -19,6 +19,84 @@ Grace socket, CPU only). Not tested on x86_64 (the code has no architecture- or 
 | `tests/dshell/test_buckling.py`, `test_lightweight.py`, `compare_runs.py`, `golden/*.json` | tests of PLAN §3.5 |
 | `docs/lightweighting/dshell_jobs/` | the study's job scripts and probes |
 
-## Results
+## Log (2026-12-14)
 
-See the sections below (filled as jobs finish).
+- **P0** (job 9381065): `test_basic.py` 6/6 pass on aarch64. Constant-mass goldens made with the pre-change code
+  (`runs_dshell/LWR_golden/{B3_column_cm,L-bracket_cm}`; configs `tests/dshell/golden/*_cm.json` pin the old DfAM
+  values). **The old code is not bit-reproducible run to run** (B3 twice: differences ~1e-13; job 9381540: SDF and K
+  identical, pyamg SA prolongators differ between identical calls, also with 1 thread), so the guard compares at
+  rtol 1e-6 with the CG residual and CG iteration count excluded as solver noise (`tests/dshell/compare_runs.py`).
+  Timings: L-bracket constant-mass run at FE 0.8 mm 6.3 min, 4.0 GB peak; solid static at FE 0.4 mm (2.37 M DOF)
+  1.8 min, 10.7 GB peak.
+- **P1**: `dshell/buckling.py` + `tests/dshell/test_buckling.py`. Euler clamped-free column (L/b = 20): +0.24, +0.11,
+  +0.06 % at 2, 4, 8 cells across (converging, <= 3 %). Square SS plate, b/t = 20, 4 cells through t: -1.72 % with
+  hard SS (Kirchhoff k = 4; ~1.4 % is transverse shear); with soft SS (mid-plane edge lines only) -5.7 % (b/t 20) and
+  -2.5 % (b/t 40), i.e. a ~t/b support boundary layer (probes 9381558, 9381670), so the test uses an exact tangential
+  edge constraint and LU/ARPACK. K_sigma symmetric, zero on translations, = Hessian of the frozen-stress Green-Lagrange
+  energy to 1e-13; LOBPCG = ARPACK/LU to 6e-10. B3 column through the whole pipeline: lambda1 = 4.35 vs Euler 4.27 (+1.9 %).
+- **P1 solids** (array 9381723; `runs_dshell/LWR_P1_ref/<part>/reference.json`):
+
+  | Part | FE mm | DOF | c0 N mm | lambda1_0 | static s | eigen s | peak GB |
+  |---|---|---|---|---|---|---|---|
+  | Cantilever | 0.8 | 0.52 M | 155.775 | 3.3253 | 15 | 65 | 4.5 |
+  | Cantilever | 0.4 | 3.45 M | 158.952 | 3.2702 | 111 | 476 | 16.1 |
+  | L-bracket | 0.8 | 0.34 M | 829.02 | 10.0387 | 11 | 46 | 3.2 |
+  | L-bracket | 0.4 | 2.37 M | 842.379 | 9.8729 | 81 | 340 | 10.6 |
+  | MBB | 0.8 | 0.70 M | 84.583 | 7.4600 | 20 | 92 | 4.8 |
+  | MBB | 0.4 | 4.80 M | 85.694 | 7.3298 | 283 | 1294 | 20.7 |
+
+  All eigen-solves converged (rel. residual <= 1e-6). Abaqus (other BCs): 159.76 / 844.57 / 63.05 N mm, 3.19 / 10.32 / 12.12.
+- **P3**: lightweight search, uniform comparator, requirements, factors, DfAM defaults, history.csv, STEP export.
+  Tests (job 9383791 + 9384606): `pytest tests/dshell` 15 passed; B2 rod tiny case accepted (k = 0, s = 1.2 mm,
+  32.1 % saving, both grids pass), B3 column stays solid (c = FL/EA needs the solid's area), uniform mode on B2 runs.
+  Constant-mass guard (rtol 1e-6, solver-noise columns excluded): B3 and full L-bracket IDENTICAL vs pre-change goldens.
+  Smoke runs (`python -m dshell run examples/dshell/<part>.json`, budget 4, array 9383010): all three ran end to end
+  and kept the solid (no budget left to refine). L-bracket, budget 6 with check (job 9383761, 28 min, 12.5 GB):
+  **accepted k = 0, s = 1.685 mm, 3.39 % saving**, opt grid c/c* 0.980, lambda1/lambda* 1.695; check grid 0.986, 1.690.
+  The STEP export failed there (libigl decimation needs a manifold mesh); fixed with a vertex-clustering fallback
+  (job 9385238: 509k -> 164k triangles, 72 s, 860 MB STEP, not a closed solid).
+
+## Cost of one full lightweight run (budget 20 + check), projected from the timings above
+
+Opt-grid evaluation (static + LOBPCG) 65-130 s; reference + sweep + setup ~3 min; check = solid (0.4 mm) + 1-3
+design analyses (a design check costs ~1.5x the solid: L-bracket 412 s solid, 671 s design).
+
+| Part | opt grid | check | total | peak memory |
+|---|---|---|---|---|
+| Cantilever | ~35 min | 10 + 15 x (1-3) min | 1.0-1.5 h | ~20 GB |
+| L-bracket | ~30 min | 7 + 11 x (1-3) min | 0.8-1.2 h | ~13 GB |
+| MBB | ~40 min | 26 + 35 x (1-3) min | 1.7-2.9 h | ~26 GB |
+
+Production (P5, not launched), from the worktree root:
+
+    sbatch --array=0-2%3 --mem=32G --time=04:00:00 --job-name=lwr_dshell dshell/cluster/run.sh \
+      examples/dshell/cantilever.json examples/dshell/l_bracket.json examples/dshell/mbb.json \
+      --set output_dir=$PWD/runs_dshell/LWR_P5
+    # uniform comparator: same with --set search.mode=uniform output_dir=$PWD/runs_dshell/LWR_P5_uniform (budget 8)
+    # single run directory: python -m dshell run <cfg> --out <run_dir> [--set ...]
+
+## Open issues
+
+1. **Relative mode with m = 0.02 asks every hollow design to beat the solid by 2 % in c and lambda1.** Designs near the
+   solid (large k) cannot (MBB k = 27: c/c* 0.9999, G = ln 1.02 stuck), so savings come only from outward-offset
+   designs with low k; the Cantilever and MBB screens (budget 4) predicted no feasible k. Expect small savings or
+   stay-solid outcomes in P5; whether m applies in relative mode is a plan decision.
+2. LOBPCG warm starts from the solid's modes do not save iterations on hollow designs (52-104 iterations, the 0.4 mm
+   design check took longer than the cold solid); scipy's block tolerance also waits for all 6 vectors. A follow-up
+   could stop on mode 1 only (custom loop) or drop warm starts.
+3. The marching-cubes final mesh is not watertight (L-bracket: 52 bodies incl. sealed-void surfaces) and the STEP is a
+   faceted shell, not a solid, and large (860 MB at 164k faces). STEP reload was being checked by job 9385238.
+4. Old dshell is not bit-reproducible run to run (pyamg setup); the guard uses rtol 1e-6.
+5. Not tested on x86_64 or Windows (no Slurm-specific code in the package; `resource` is optional).
+
+## Segmentation thresholds (A3)
+
+`segmentation.joint_k` = 1.6 (joint ball radius / local radius: the joint/strut split) and
+`segmentation.min_region_fraction` = 0.002 (regions below this share of the volume merge into neighbours; was
+hard-coded, now a key). Sensitivity: 0.8 / 3.2 and 0.001 / 0.004.
+
+## Next
+
+- Coordinator: launch P5 with the command above (3 slots, 32 GB, 4 h) and the uniform comparator; decide issue 1.
+- P4: compare the table above with cshell's c0, lambda1_0 at 0.4 mm (same parts).
+- Optional: faster eigen-solves (issue 2); watertight export (issue 3).
