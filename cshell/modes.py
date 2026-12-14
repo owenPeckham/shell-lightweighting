@@ -10,8 +10,10 @@ tighter residual than the λ1 constraint).
 
 Tag (shared definition with the dshell report). For mode φ (K-normalised) the element modal strain energy is
 U_e = ½ φ_eᵀ K_e φ_e with K_e = E ρ̂_e K̂ (the penalised element stiffness).
-  * local  if > 50 % of Σ U_e lies in elements within 3·t_min (manufacturing.t_min_mm) of an interior void surface,
-           else global. Interior void (cavity) = elements that lost more than half their material against the
+  * local  iff E_v > 0.5 and E_v ≥ 1.5·V_v, else global. E_v = share of Σ U_e in elements within 3·t_min
+           (manufacturing.t_min_mm) of an interior void surface; V_v = share of the material volume (ρ-weighted) in
+           the same elements (a thin-walled shell has V_v ≈ 1, so energy there alone does not make a mode local;
+           revised rule, coordinator 2026-12-14). Interior void (cavity) = elements that lost more than half their material against the
            as-built solid (ρ0_e − ρ_e > 0.5); the distance is from the element centre to the nearest cavity element
            centre minus h_e/2 (≈ the distance to the cavity surface). The solid has no cavity: all its modes are global.
   * BC     (additional) if > 50 % lies within capacity.exclude_bc_mm of a clamped node (the K_σ exclusion zone of
@@ -19,7 +21,7 @@ U_e = ½ φ_eᵀ K_e φ_e with K_e = E ρ̂_e K̂ (the penalised element stiffne
 The energy shares are reported with the tags.
 
 modes.npz: for case in (solid, final): <case>_lam (m,), <case>_void_share, <case>_bc_share, <case>_tag (str),
-<case>_bc (bool), <case>_xyz (P, 3) surface points of the case's material (ρ ≥ 0.5) on the FE grid (random subset of
+<case>_vol_share, <case>_bc (bool), <case>_xyz (P, 3) surface points of the case's material (ρ ≥ 0.5) on the FE grid (random subset of
 at most --max-points), <case>_phi (m, P, 3) the mode at those points (K-normalised, float32); h_e, void_dist_mm,
 bc_dist_mm.
 """
@@ -32,22 +34,29 @@ import time
 import numpy as np
 from scipy import ndimage
 
-SHARE = 0.5                        # > 50 % of the modal strain energy decides the tag
+SHARE = 0.5                        # E_v > 50 % of the modal strain energy ...
+CONCENTRATION = 1.5                # ... and E_v ≥ 1.5 V_v (energy concentrated near voids relative to material)
+SCHEMA = "cshell.modes/2"          # /2: the E_v ≥ 1.5 V_v rule (regen_modes.sh re-extracts older modes.json)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
 # classifier (pure, CPU-testable)
 # ---------------------------------------------------------------------------------------------------------------------
-def classify(U, near_void, near_bc, share: float = SHARE) -> dict:
-    """Tag of one mode from its element energies U (≥ 0) and the element masks near_void / near_bc (bool, same
-    length): {void_share, bc_share, tag ('local' | 'global'), bc (bool), label ('local, BC', ...)}."""
+def classify(U, near_void, near_bc, vol=None, share: float = SHARE, conc: float = CONCENTRATION) -> dict:
+    """Tag of one mode from its element energies U (≥ 0), the element masks near_void / near_bc (bool, same length)
+    and the element material volumes vol (ρ-weighted; None = equal): {void_share (E_v), vol_share (V_v),
+    concentration (E_v/V_v), bc_share, tag ('local' iff E_v > share and E_v ≥ conc·V_v, else 'global'), bc, label}."""
     U = np.asarray(U, float)
-    tot = float(U.sum())
-    fv = float(U[np.asarray(near_void, bool)].sum() / tot) if tot > 0 else 0.0
+    nvm = np.asarray(near_void, bool)
+    w = np.ones_like(U) if vol is None else np.asarray(vol, float)
+    tot, wt = float(U.sum()), float(w.sum())
+    fv = float(U[nvm].sum() / tot) if tot > 0 else 0.0
+    vv = float(w[nvm].sum() / wt) if wt > 0 else 0.0
     fb = float(U[np.asarray(near_bc, bool)].sum() / tot) if tot > 0 else 0.0
-    tag = "local" if fv > share else "global"
+    tag = "local" if (fv > share and fv >= conc * vv) else "global"
     bc = fb > share
-    return dict(void_share=fv, bc_share=fb, tag=tag, bc=bool(bc), label=tag + (", BC" if bc else ""))
+    return dict(void_share=fv, vol_share=vv, concentration=fv / vv if vv > 0 else None, bc_share=fb, tag=tag,
+                bc=bool(bc), label=tag + (", BC" if bc else ""))
 
 
 def cavity_mask(rho_design, rho_solid, thr: float = 0.5) -> np.ndarray:
@@ -104,7 +113,7 @@ def _case(model, fe, rho_dense, cav, nbc, n: int, max_points: int, rng_seed: int
     for k in order:
         phi = modes[:, int(k)]
         U = 0.5 * model.fe.element_bilinear(phi, phi, solid=False)
-        r = classify(U, nv, nb)
+        r = classify(U, nv, nb, vol=np.asarray(fe["rho_active"], float))
         r.update(j=len(rows) + 1, mu=float(mu[k]), lam=float(1.0 / mu[k]), energy=float(U.sum()))
         rows.append(r)
         phis.append(_host(phi).reshape(-1, 3))
@@ -177,8 +186,8 @@ def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str 
             fe = model.fe_eval(rho, st_t, base, base["c"])
             out[case] = _case(model, fe, rho, near, nbc, n, max_points)
             out[case].update(cavity_elements=int(cav.sum()), C=float(fe["C"]))
-            log(f"[modes] {case}: " + "; ".join(f"λ{r['j']} {r['lam']:.5g} ({r['label']}, {r['void_share']:.0%} near "
-                                                f"voids, {r['bc_share']:.0%} near BCs)" for r in out[case]["rows"]))
+            log(f"[modes] {case}: " + "; ".join(f"λ{r['j']} {r['lam']:.5g} ({r['label']}, E_v {r['void_share']:.0%}, "
+                                                f"V_v {r['vol_share']:.0%}, {r['bc_share']:.0%} near BCs)" for r in out[case]["rows"]))
     finally:
         model.release()
         _free_device()
@@ -190,12 +199,14 @@ def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str 
     rels = [v for v in (chk["rel_lam1"], chk["rel_lam1_0"]) if v is not None]
     chk["consistent"] = bool(max(rels) <= rel_tol) if rels else None
     lam_star = base.get("lam_star")
-    J = dict(schema="cshell.modes/1", name=cfg.get("name"), phase=last, h_e=model.h_e, n=int(n),
+    J = dict(schema=SCHEMA, name=cfg.get("name"), phase=last, h_e=model.h_e, n=int(n),
              eig_tol=st_t.eig_tol, num_modes=st_t.num_modes, void_dist_mm=dv, bc_dist_mm=db, share=SHARE,
+             concentration=CONCENTRATION,
              lam_star=lam_star, lam_star_mode=base.get("lam_star_mode"),
              lam1_ratio=(lam1 / lam_star) if lam1 and lam_star else None,
-             definition=("U_e = 1/2 phi_e^T K_e phi_e; local if > 50 % of sum U_e within 3 t_min of a cavity "
-                         "(rho0 - rho > 0.5), else global; BC if > 50 % within exclude_bc_mm of a clamped node"),
+             definition=("U_e = 1/2 phi_e^T K_e phi_e; E_v = share of sum U_e within 3 t_min of a cavity (rho0 - rho > "
+                         "0.5), V_v = rho-weighted material volume share there; local iff E_v > 0.5 and E_v >= 1.5 V_v, "
+                         "else global; BC if > 50 % of the energy within exclude_bc_mm of a clamped node"),
              check=chk, seconds=time.time() - t0,
              **{c: dict(rows=out[c]["rows"], n_retained=out[c]["n_retained"], converged=out[c]["converged"],
                         eig_iters=out[c]["eig_iters"], cavity_elements=out[c]["cavity_elements"], C=out[c]["C"],
@@ -204,7 +215,8 @@ def extract(run_dir: str, *, ctx=None, design: dict | None = None, out_dir: str 
     for c in out:
         R = out[c]["rows"]
         arrs.update({f"{c}_lam": np.array([r["lam"] for r in R]), f"{c}_void_share": np.array([r["void_share"] for r in R]),
-                     f"{c}_bc_share": np.array([r["bc_share"] for r in R]), f"{c}_tag": np.array([r["tag"] for r in R]),
+                     f"{c}_bc_share": np.array([r["bc_share"] for r in R]),
+                     f"{c}_vol_share": np.array([r["vol_share"] for r in R]), f"{c}_tag": np.array([r["tag"] for r in R]),
                      f"{c}_bc": np.array([r["bc"] for r in R], bool), f"{c}_xyz": out[c]["xyz"],
                      f"{c}_phi": out[c]["phi"]})
     os.makedirs(out_dir, exist_ok=True)
@@ -224,5 +236,6 @@ def first_mode(J: dict | None) -> dict | None:
     r = J["final"]["rows"][0]
     s = ((J.get("solid") or {}).get("rows") or [{}])[0]
     return dict(lam1=r["lam"], lam1_ratio=J.get("lam1_ratio"), tag=r["label"], void_share=r["void_share"],
+                vol_share=r.get("vol_share"), concentration=r.get("concentration"),
                 bc_share=r["bc_share"], solid_lam1=s.get("lam"), solid_tag=s.get("label"),
                 consistent=(J.get("check") or {}).get("consistent"), file="modes.json")

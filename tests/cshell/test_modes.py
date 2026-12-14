@@ -21,18 +21,42 @@ B3 = str(ROOT / "examples/cshell/bench/B3_column.json")
 
 # ---- CPU ----------------------------------------------------------------------------------------------------------
 def test_classify_synthetic():
-    U = np.array([1.0, 1.0, 1.0, 1.0])
-    near_v = np.array([True, True, True, False])          # 75 % near voids -> local
-    near_b = np.array([False, False, False, True])        # 25 % near clamps
+    U = np.array([10.0, 1.0, 1.0, 1.0])
+    near_v = np.array([True, False, False, False])        # E_v = 10/13, V_v = 1/4 -> local
+    near_b = np.array([False, False, False, True])        # 1/13 near clamps
     r = modes.classify(U, near_v, near_b)
     assert r["tag"] == "local" and not r["bc"] and r["label"] == "local"
-    assert np.isclose(r["void_share"], 0.75) and np.isclose(r["bc_share"], 0.25)
-    r = modes.classify(U, np.array([True, True, False, False]), near_b)   # exactly 50 % is not > 50 %: global
-    assert r["tag"] == "global" and np.isclose(r["void_share"], 0.5)
+    assert np.isclose(r["void_share"], 10 / 13) and np.isclose(r["vol_share"], 0.25) and np.isclose(r["bc_share"], 1 / 13)
+    r = modes.classify(np.array([1.0, 1.0, 0.0, 0.0]), np.array([True, False, False, False]), near_b)
+    assert r["tag"] == "global" and np.isclose(r["void_share"], 0.5)   # exactly 50 % is not > 50 %: global
+    r = modes.classify(np.ones(4), np.array([True, True, True, False]), near_b)
+    assert r["tag"] == "global"                              # E_v = V_v = 0.75: energy follows the material
     r = modes.classify(np.array([0.1, 0.1, 5.0, 5.0]), np.zeros(4, bool), np.array([False, False, True, True]))
     assert r["tag"] == "global" and r["bc"] and r["label"] == "global, BC" and r["bc_share"] > 0.98
     r = modes.classify(np.zeros(4), near_v, near_b)       # no energy: shares 0, global
     assert r["void_share"] == 0 and r["tag"] == "global"
+
+
+def test_classify_thin_shell_and_concentration():
+    """Revised rule: local iff E_v > 0.5 and E_v ≥ 1.5 V_v (V_v = ρ-weighted material share near voids)."""
+    n = 100
+    near = np.zeros(n, bool)
+    near[:90] = True                                       # thin-walled shell: 90 % of the material near the cavity
+    rho = np.ones(n)
+    U = np.ones(n)                                         # energy spread like the material: E_v = 0.9
+    r = modes.classify(U, near, np.zeros(n, bool), vol=rho)
+    assert np.isclose(r["void_share"], 0.9) and np.isclose(r["vol_share"], 0.9) and r["tag"] == "global"
+    near2 = np.zeros(n, bool)
+    near2[:20] = True                                      # 20 % of the material near the void ...
+    U2 = np.where(near2, 10.0, 0.5)                        # ... holds 200/240 = 83 % of the energy: local
+    r = modes.classify(U2, near2, np.zeros(n, bool), vol=rho)
+    assert np.isclose(r["vol_share"], 0.2) and r["void_share"] > 0.8 and r["tag"] == "local"
+    assert np.isclose(r["concentration"], r["void_share"] / 0.2)
+    U3 = np.where(near2, 1.0, 1.0 / 8.0)                   # E_v = 20/30 = 0.67, V_v = 0.2, but with ρ weights ...
+    w = np.where(near2, 1.0, 0.1)                          # ... V_v = 20/28 = 0.71: 0.67 < 1.5·0.71 -> global
+    r = modes.classify(U3, near2, np.zeros(n, bool), vol=w)
+    assert r["void_share"] > 0.5 and np.isclose(r["vol_share"], 20 / 28) and r["tag"] == "global"
+    assert modes.classify(U3, near2, np.zeros(n, bool))["tag"] == "local"   # equal volumes: V_v = 0.2
 
 
 def test_masks():
@@ -59,12 +83,13 @@ def _synthetic_modes(d, with_bc=False):
     rng = np.random.default_rng(0)
     P = rng.random((3000, 3)).astype(np.float32) * [30, 10, 10]
     z = dict(h_e=0.4, void_dist_mm=3.6, bc_dist_mm=2.0)
-    J = dict(schema="cshell.modes/1", n=3, h_e=0.4, void_dist_mm=3.6, bc_dist_mm=2.0, eig_tol=1e-5,
+    J = dict(schema="cshell.modes/2", n=3, h_e=0.4, void_dist_mm=3.6, bc_dist_mm=2.0, eig_tol=1e-5,
              lam_star=3.0, lam1_ratio=1.1, check=dict(rel_lam1=1e-6, rel_lam1_0=2e-6, consistent=True))
     for c, tags in (("solid", ["global"] * 3), ("final", ["local", "global", "local"])):
         phi = rng.standard_normal((3, len(P), 3)).astype(np.float32)
         z.update({f"{c}_xyz": P, f"{c}_phi": phi, f"{c}_lam": np.array([3.0, 4.0, 5.0])})
         J[c] = dict(rows=[dict(j=j + 1, lam=3.0 + j, mu=1 / (3.0 + j), void_share=0.7 if t == "local" else 0.1,
+                               vol_share=0.3, concentration=(0.7 if t == "local" else 0.1) / 0.3,
                                bc_share=0.6 if (with_bc and j == 0) else 0.0, tag=t, bc=with_bc and j == 0,
                                label=t + (", BC" if with_bc and j == 0 else "")) for j, t in enumerate(tags)])
     np.savez_compressed(os.path.join(d, "modes.npz"), **z)

@@ -643,8 +643,9 @@ def p_summary(R):
                              f"{_fmt(v.get('strength_factor'))} (solid {_fmt(v.get('strength_factor0'))})")
                 if key == "opt" and R.first_mode():
                     b = R.first_mode()
-                    lines.append(f"{'':15s} first buckling mode: {b.get('tag')} ({_fmt(b.get('void_share'), 3)} of the "
-                                 f"modal energy within 3 t_min of voids, {_fmt(b.get('bc_share'), 3)} near clamps); "
+                    lines.append(f"{'':15s} first buckling mode: {b.get('tag')} (E_v {_fmt(b.get('void_share'), 3)} of the "
+                                 f"modal energy within 3 t_min of voids, V_v {_fmt(b.get('vol_share'), 3)} of the material, "
+                                 f"E_v/V_v {_fmt(b.get('concentration'), 3)}, {_fmt(b.get('bc_share'), 3)} near clamps); "
                                  f"solid: {b.get('solid_tag')} (page buckling_modes)")
             elif v.get("objective") == "weighted":         # §8: the run's own objective, ln K/K0 kept separate
                 lines.append(f"{lab:15s} J {_fmt(v.get('J'))} (weighted)  ln K/K0 {_fmt(v.get('J_K'))}  K/K0 "
@@ -850,8 +851,9 @@ def p_capacity_lightweight(R, rows):
              f"({o.get('lam_star_mode')})   [optimisation grid]",
              f"margin m = {_fmt(o.get('margin'))}: the optimiser enforces c <= c*/(1+m) and lam1 >= (1+m) lam*; acceptance "
              "uses margin 0 on the optimisation and the shifted grid.",
-             (f"first buckling mode of the design: {b.get('tag')} ({_fmt(b.get('void_share'), 3)} of the modal energy within "
-              f"3 t_min of voids, {_fmt(b.get('bc_share'), 3)} near clamps); solid: {b.get('solid_tag')}" if b else
+             (f"first buckling mode of the design: {b.get('tag')} (E_v {_fmt(b.get('void_share'), 3)} of the modal energy within "
+              f"3 t_min of voids, V_v {_fmt(b.get('vol_share'), 3)} of the material, E_v/V_v {_fmt(b.get('concentration'), 3)}, "
+              f"{_fmt(b.get('bc_share'), 3)} near clamps); solid: {b.get('solid_tag')}" if b else
               "buckling mode tags: n/a (no modes.json)")]
     _text(fig, 0.07, 0.20, lines, size=8)
     fig.suptitle(f"{R.name}: requirements and reported strength", fontsize=10)
@@ -922,15 +924,19 @@ def p_buckling_modes(R):
             ax.view_init(25, -60)
             ax.tick_params(labelsize=5)
             q = rows[j]
-            ax.set_title(f"{lab}: lam_{j + 1} = {q['lam']:.4g}\n{q['label']}, {q['void_share']:.0%} energy near voids, "
-                         f"{q['bc_share']:.0%} near clamps", fontsize=7.5)
+            vv = q.get("vol_share")
+            ax.set_title(f"{lab}: lam_{j + 1} = {q['lam']:.4g}  ({q['label']})\nE_v {q['void_share']:.0%}, V_v "
+                         + ("n/a" if vv is None else f"{vv:.0%}") + ", E_v/V_v "
+                         + ("n/a" if not vv else f"{q['void_share'] / vv:.2f}") + f", {q['bc_share']:.0%} near clamps",
+                         fontsize=7.5)
     _cbar(fig, "viridis", 0, 1, "|phi| / max |phi| (per mode)", [0.93, 0.25, 0.012, 0.5])
     ck = J.get("check") or {}
     fig.suptitle(f"{R.name}: buckling modes, solid (top) vs final design (bottom), optimisation grid h_e {J.get('h_e')} mm "
                  f"(deformation scaled to 6 % of the diagonal)", fontsize=10)
     fig.text(0.02, 0.015, textwrap.fill(
-        f"local: > 50 % of the modal strain energy U_e = 1/2 phi_e^T K_e phi_e within 3 t_min = {_fmt(J.get('void_dist_mm'))} mm "
-        f"of an interior void surface (cavity = elements with rho0 - rho > 0.5), else global; BC: > 50 % within "
+        f"E_v = share of the modal strain energy U_e = 1/2 phi_e^T K_e phi_e within 3 t_min = {_fmt(J.get('void_dist_mm'))} mm "
+        f"of an interior void surface (cavity = elements with rho0 - rho > 0.5), V_v = rho-weighted material share there; "
+        f"local iff E_v > 0.5 and E_v >= 1.5 V_v, else global; BC: > 50 % of the energy within "
         f"{_fmt(J.get('bc_dist_mm'))} mm of a clamped node.  lam1 check against summary.json: rel. diff "
         f"{_fmt(ck.get('rel_lam1'), 2)} (design), {_fmt(ck.get('rel_lam1_0'), 2)} (solid); eig_tol {J.get('eig_tol')}.", 190),
         fontsize=7, va="bottom")

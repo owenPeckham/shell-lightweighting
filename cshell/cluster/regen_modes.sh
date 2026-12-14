@@ -1,7 +1,7 @@
 #!/bin/bash
 # Regenerate the buckling modes (modes.npz, modes.json) and report.pdf (+ plots/) of finished cshell runs: one array task
 # per run directory that has summary.json. Nothing else in the run directories is written. Idempotent and rerunnable:
-# a run whose modes.json is newer than its summary.json and passed the λ1 check is not re-extracted (REGEN_FORCE=1
+# a run whose modes.json (current schema) is newer than its summary.json and passed the λ1 check is not re-extracted (REGEN_FORCE=1
 # re-extracts); the report is always rebuilt.
 #
 # Submit on the login node from the checkout to run (e.g. a git-archive snapshot), throttle N (default 4):
@@ -35,7 +35,8 @@ d = sys.argv[1]
 m, s = os.path.join(d, "modes.json"), os.path.join(d, "summary.json")
 try:
     ok = (os.path.getmtime(m) > os.path.getmtime(s) and os.path.exists(os.path.join(d, "modes.npz"))
-          and json.load(open(m))["check"]["consistent"] is True)
+          and json.load(open(m))["check"]["consistent"] is True
+          and json.load(open(m)).get("schema") == "cshell.modes/2")      # current tag rule
 except Exception:
     ok = False
 print(int(ok))

@@ -55,8 +55,9 @@ biases. Spec: `docs/cshell/THEORY_continuous.md`; plan as implemented: `docs/csh
    check, export checks), `final_design.stl` (multi-shell: sealed voids are separate shells), `final_design_export.json`,
    `wall_thickness.csv`, `fields.vtp` (ParaView), `report.pdf` + `plots/`, `history.csv`, `xi_solid_phase*.npy`,
    `design_solid_phase*.npz`, `finalise_log.txt`, `modes.npz` / `modes.json` (lightweight runs).
-   Mode tag (same definition as the dshell report): with U_e = ½ φ_eᵀK_eφ_e, a mode is **local** if > 50 % of ΣU_e
-   lies within 3·t_min of an interior void (elements with ρ0 − ρ > 0.5), else **global**; **BC** in addition if > 50 %
+   Mode tag (same definition as the dshell report): with U_e = ½ φ_eᵀK_eφ_e, E_v = share of ΣU_e within 3·t_min of an
+   interior void (elements with ρ0 − ρ > 0.5) and V_v = ρ-weighted material share there; **local** iff E_v > 0.5 and
+   E_v ≥ 1.5·V_v, else **global** (a thin-walled shell has V_v ≈ 1); **BC** in addition if > 50 %
    lies within `capacity.exclude_bc_mm` of a clamped node. The solid has no interior void: its modes are global.
 
 Committed results for the three example parts (reports, summaries, fields, preview STLs):
