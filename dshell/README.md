@@ -67,10 +67,18 @@ strength factors. The heuristic Euler-strut/plate capacities of the constant-mas
 table on that page. `08a_buckling_modes` shows the first three linear buckling modes (solid row, final row; deformed
 surface cells coloured by |phi|) with lambda_j and a tag:
 
-- **local** if E_v > 0.5 and E_v >= 1.5 V_v, else **global**. E_v = share of the modal strain energy
-  (U_e = 1/2 phi_e^T K_e phi_e) in cells within 3 t_min (3.6 mm) of an interior void surface (enclosed cavity), V_v = share
-  of the material volume in the same cells. The ratio keeps a thin shell (V_v ~ 0.9) from being local just because all of
-  it is near the cavity. The solid has no cavity (V_v = 0): all its modes are global. E_v, V_v, E_v/V_v are reported;
+- **local** if the cross-section distortion share D > 0.3 (`dshell/modetag.py`, rule `modetag/1`), else **global**.
+  Cells are grouped by region; each strut is sliced along its skeleton into sections one FE cell thick, each joint and
+  mount is one group, and a rigid motion a + theta x (x - xbar) is fitted (fill-weighted least squares) to the
+  cell-mean mode in every group. D_R = share of region R's fill-weighted sum |phi|^2 not explained by it,
+  D = sum_R e_R D_R with e_R = R's share of the modal strain energy U_e = 1/2 phi_e^T K_e phi_e. A strut bow keeps its
+  sections rigid (D ~ 0); wall buckling distorts them. Calibration (`tests/dshell/test_modetag.py`, voxel FE, modes
+  1-3): solid Euler column and slender square tube (b/t 8) D = 0.000; short square tube with wall buckling (b/t 16)
+  D = 1.000, 0.540, 0.540; D_crit = 0.3 between them. Reported per mode: D, the most energetic region (id, kind,
+  energy share, D_R), the regions with >= 1 % of the energy, and the former energy shares E_v (within 3 t_min of an
+  interior void), V_v (material there) with the former tag `tag_energy` (local iff E_v > 0.5 and E_v >= 1.5 V_v),
+  which cannot separate a strut bow from wall buckling in a thin-walled strut. cshell imports the same module and maps
+  its elements to a dshell segmentation of the part (`python -m cshell modes <dir> --seg <dshell run dir>`);
 - **+ BC** if > 50 % lies within `buckling.exclude_bc_mm` (2 mm) of a clamped node.
 
 The modes come from `python -m dshell modes` (`dshell/modes.py`; `modes.json`, `modes.npz`, `modes.log`), which `run`
