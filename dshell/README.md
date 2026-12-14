@@ -1,4 +1,9 @@
-# dshell: constant-mass variable-thickness shelling (discrete regions)
+# dshell: lightweight and constant-mass variable-thickness shelling (discrete regions)
+
+**Default since 2026-12-14 (LWR study, `docs/lightweighting/PLAN.md`): `objective.type = "lightweight"`**: minimum
+mass subject to compliance c <= c\* and lowest positive global buckling factor lambda1 >= lambda\* (see
+"Lightweight mode" below), with DfAM features off. The original constant-mass search described next is
+`objective.type = "constant_mass"`.
 
 `dshell` (called `vshell` before 2026-10-31) takes a solid STEP part (for example a Fusion generative-design outcome) and its supports and loads. It decides which regions to hollow, sizes their walls, and holds the part's mass at the original value. A hollow design is adopted only if it improves stiffness and/or load capacity. Otherwise the original solid is returned with the reason. Every run writes a PDF report.
 
@@ -34,22 +39,86 @@ A config needs only the STEP file, the supports and the loads (paths relative to
 }
 ```
 
-Supports clamp every node on those faces in all directions (the minimum-stiffness bolt-hole case). All other settings have defaults in `dshell/config.py`: material (PA11), minimum wall 1.5 mm, 0.2 mm as-built wall bias, grid 0.4 mm, FE budget 10 designs, and the acceptance rule.
+Supports clamp every node on those faces in all directions (the minimum-stiffness bolt-hole case). All other settings have defaults in `dshell/config.py`: material (PA11), resolution floor (minimum wall) 1.2 mm, no wall bias, grid 0.4 mm (FE 0.8 mm), check grid FE 0.4 mm, FE budget 20 designs (lightweight) or 10 (constant_mass), and the acceptance rule.
+
+More commands:
+
+```
+python -m dshell run cfg.json --out runs_dshell/X/L-bracket      # exact run directory (array tasks)
+python -m dshell reference cfg.json --out DIR                     # c0, lambda1_0 of the solid on the opt and check grids
+python -m dshell run cfg.json --set objective.type=constant_mass  # the original constant-mass search
+python -m dshell run cfg.json --set search.mode=uniform           # uniform-shell comparator (k = 0, budget 8)
+```
+
+## Lightweight mode (default)
+
+min V(k, s) s.t. c/c\* <= 1/(1+m) and kappa_b lambda1/lambda\* >= 1+m (`requirements.margin` m = 0.02, `buckling.kappa_b` = 1).
+c\* and lambda\* are the solid's values on the same grid (relative) unless `requirements.c_star_Nmm` / `requirements.lambda_star`
+are given (absolute); both are recorded in `run_info.json` (`lightweight.requirements`) and `summary.json`. There is
+no strength constraint: the yield and strength factors sigma_y/sigma_bar and sigma_UTS/sigma_bar (`material.yield_MPa`
+36.6, `material.uts_MPa` 48.3; sigma_bar = the 0.995 volume-weighted von Mises quantile, 2 mm BC exclusion) are reported.
+
+Design (k, s): the first k R-ranked regions (plus mounts) solid, the rest hollow with one common wall s >= `manufacturing.t_min_mm`.
+Search (`dshell/lightweight.py`): solid reference; screen `search.n_screen` = 4 k values (k = 0 always) at the floor and at the
+wall giving half the hollowable saving; ln-ln fits predict s\*(k); refine the `search.n_refine` = 2 lightest by safeguarded
+secant/bisection (stop at `s_tol_mm` 0.05 or `mass_tol` 0.2 % of V0); re-analyse the best design and the solid on the check
+grid (FE `check.fe_factor` x `sdf_mm` = 0.4 mm) with m = 0, raising s up to `search.check_steps` = 2 times if it fails.
+Accepted only if both grids pass with m = 0 and the saving is positive; otherwise the solid is returned with the reason.
+`search.mode = "uniform"` is the uniform-shell comparator: every non-mount region hollow (k = 0), lightest feasible s,
+same requirements and acceptance, budget 8.
+
+Global buckling (`dshell/buckling.py`): (K + lambda K_sigma) phi = 0 with K_sigma from the homogenised cell-centre stress
+(2x2x2 Gauss, trilinear), excluded within `buckling.exclude_bc_mm` = 2 mm of clamped nodes and in cells with fill < 0.1;
+largest mu = 1/lambda of (-K_sigma) phi = mu K phi by LOBPCG (block 6, AMG preconditioner of the static solve, warm start
+from the solid's modes, relative residual 1e-6; retried with a bigger block, and flagged, if not converged).
+The heuristic capacities (strength, Euler struts, local buckling) stay in the outputs as diagnostics.
+
+Verification (`tests/dshell/test_buckling.py`): K_sigma symmetric, zero on translations, equal to the Hessian of the
+frozen-stress Green-Lagrange energy (central differences, 1e-13); LOBPCG = ARPACK/LU reference to 6e-10; clamped-free
+Euler column +0.24/+0.11/+0.06 % at 2/4/8 cells across; simply supported square plate (hard SS, b/t = 20, 4 cells
+through t) -1.5 % (Kirchhoff k = 4; ~1.4 % is transverse shear). With only the mid-plane edge lines supported (soft SS)
+the plate gives -5.7 % at b/t = 20 and -2.5 % at b/t = 40: a support boundary layer ~ t/b, not a K_sigma error.
+
+## DfAM (off by default since 2026-12-14)
+
+| Key | Default now | Old value (MJF DfAM) |
+|---|---|---|
+| `manufacturing.t_min_mm` | 1.2 (resolution floor: 3 cells of the 0.4 mm check grid) | 1.5 |
+| `manufacturing.wall_bias_mm` | 0.0 | 0.2 |
+| `manufacturing.void_min_mm3` | 0.5 (numerics) | 30 |
+| `manufacturing.escape_holes_per_void` | 0 | 2 |
+
+Restore the old behaviour with `--set manufacturing.t_min_mm=1.5 manufacturing.wall_bias_mm=0.2 manufacturing.void_min_mm3=30 manufacturing.escape_holes_per_void=2 objective.type=constant_mass`
+(as in `tests/dshell/golden/l_bracket_cm.json`).
+
+## Segmentation thresholds
+
+The two main thresholds are `segmentation.joint_k` (1.6: joint ball radius = joint_k x local radius; decides the
+joint/strut split) and `segmentation.min_region_fraction` (0.002: regions smaller than this share of the part volume merge
+into neighbours; was hard-coded). `grid.seg_mm` (1.0) sets the skeleton resolution.
 
 ## Outputs (`<output_dir>/<name>/`)
 
-`final_design.stl` (the part to print), `best_candidate.stl`, `original.stl`, `report.pdf`, `plots/*.png`, `summary.json/.txt`, `run_info.json` (with provenance), `regions.csv`, `evaluations.csv`, `mass_sweep.csv`, `escape_holes.csv`, `sensitivity.csv` (decision re-scored for other K_eff and failure stress), `arrays.npz`, `run_log.txt`.
+`final_design.stl` (the part to print), `final_design.step` (lightweight mode: faceted STEP of the final mesh decimated to <= `export.step_max_triangles` = 200k, or the input STEP when the solid is kept), `history.csv` (one row per FE analysis: stage, k, s, V/V0, c, c/c\*, lambda1, lambda1/lambda\*, PCG and LOBPCG iterations, convergence, static and eigen seconds, peak RSS), `best_candidate.stl`, `original.stl`, `report.pdf`, `plots/*.png`, `summary.json/.txt`, `run_info.json` (with provenance), `regions.csv`, `evaluations.csv`, `mass_sweep.csv`, `escape_holes.csv`, `sensitivity.csv` (decision re-scored for other K_eff and failure stress), `arrays.npz`, `run_log.txt`.
 
 The committed example results are in `examples/dshell/runs/<part>/` (from before the rename, so their texts say `vshell`; no STLs).
 
 ## Tests
 
 ```
+python -m pytest tests/dshell -q             # all (~10 min; on a cluster: sbatch dshell/cluster/cpu_test.sh)
+python tests/dshell/compare_runs.py A B --rtol 1e-6   # constant_mass guard (old code is not bit-reproducible run to run:
+                                             # pyamg's aggregation setup varies at ~1e-13)
 python tests/dshell/test_basic.py            # element, patch test, beam vs Timoshenko, selectors (~1 min)
 python tests/dshell/validate_tubes.py 0.8    # Study 2 tubes vs the paper's Abaqus results (~4 min)
 python tests/dshell/validate_thin_wall.py    # thin-wall mesh convergence (~5 min)
 ```
 
 ## Resources
+
+Isambard-AI (aarch64 Grace, one socket; `dshell/cluster/run.sh`, `cpu_test.sh`, `env.sh`; dshell is CPU-only and
+mostly single-threaded): constant-mass L-bracket at FE 0.8 mm 6.3 min, 4.0 GB; a solid static solve at FE 0.4 mm
+(2.4 M DOF) 1.8 min, 10.7 GB peak. Lightweight evaluations (static + LOBPCG) and the 0.4 mm check: see
+`docs/lightweighting/dshell_HANDOVER.md`.
 
 The three Study 1 parts (44-89 g) took 15-23 minutes each on a 0.4 mm grid, peaking at 2.4-4.5 GB of RAM on 2 cores; set grid.sdf_mm=0.5 to roughly halve memory on smaller machines. Most of the time goes on the 10 FE solves, each 30-70 s at 0.3-0.65 million DOF.

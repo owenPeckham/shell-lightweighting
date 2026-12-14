@@ -1,0 +1,10 @@
+{
+  "_comment": "lightweight tiny case (PLAN §3.5): 100 mm, r = 5 mm column, clamped-free, 50 N axial; new defaults",
+  "name": "B3_column_lw",
+  "step_file": "../../../examples/cshell/bench/B3_column.step",
+  "output_dir": "../../../runs_dshell/LWR_P3",
+  "supports": [{"type": "plane", "normal": [-1, 0, 0], "extreme": true}],
+  "loads": [{"faces": {"type": "plane", "normal": [1, 0, 0], "extreme": true}, "force_N": [-50.0, 0, 0]}],
+  "mounts": {"auto_analytic": false},
+  "search": {"max_fe_evaluations": 8}
+}

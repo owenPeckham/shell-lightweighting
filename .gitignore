@@ -162,6 +162,7 @@ cython_debug/
 #.idea/
 logs/
 runs_cshell
+runs_dshell
 .cache_cshell
 __pycache__/
 core

@@ -182,18 +182,18 @@ class PartGrid:
         voids = [dict(label=int(i), volume_mm3=float(sizes[i - 1])) for i in enclosed if i not in small]
         return fill, voids, lab
 
-    def fe_fractions(self, psi):
-        """Solid fraction of each FE cell (k^3 block of fine cells) and the FE grid origin and size."""
-        k = self.k
+    def fe_fractions(self, psi, k=None):
+        """Solid fraction of each FE cell (k^3 block of fine cells, default k = fe_factor) and the FE grid origin and size."""
+        k = self.k if k is None else int(k)
         fr = self.fraction(psi)
         nx, ny, nz = (np.array(fr.shape) // k)
         vf = fr[:nx * k, :ny * k, :nz * k].reshape(nx, k, ny, k, nz, k).mean((1, 3, 5), dtype=np.float64)
         origin = self.lo - 0.5 * self.h        # fine values are cell-centred samples
         return vf.astype(np.float32), origin, k * self.h
 
-    def fe_cell_labels(self, label_ext_c, cell_ijk):
+    def fe_cell_labels(self, label_ext_c, cell_ijk, k=None):
         """Region label at each FE cell centre."""
-        k = self.k
+        k = self.k if k is None else int(k)
         centre_fine = cell_ijk * k + k // 2
         cc = [self.ix[i][np.clip(centre_fine[:, i], 0, self.shape[i] - 1)] for i in range(3)]
         return label_ext_c[cc[0], cc[1], cc[2]]

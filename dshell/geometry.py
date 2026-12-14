@@ -148,3 +148,108 @@ def tessellate(shape, lin: float = 0.02, ang: float = 0.2):
 def submesh(V, T, F, face_ids):
     sel = np.isin(F, list(face_ids))
     return V, T[sel]
+
+
+def decimate(V: np.ndarray, F: np.ndarray, max_triangles: int):
+    """Edge-collapse decimation (libigl decimate, else qslim) to at most max_triangles; (V, F) unchanged if small."""
+    if len(F) <= max_triangles:
+        return V, F
+    import igl
+    Vd, Fd = np.ascontiguousarray(V, np.float64), np.ascontiguousarray(F, np.int32)
+    for fn in (igl.decimate, getattr(igl, "qslim", None)):
+        if fn is None:
+            continue
+        try:
+            out = fn(Vd, Fd, int(max_triangles))
+        except Exception:
+            continue
+        arrs = [np.asarray(x) for x in out if not isinstance(x, (bool, np.bool_))]   # (ok,) U, G, J, I by version
+        if len(arrs) >= 2 and arrs[0].ndim == 2 and arrs[1].ndim == 2 and 0 < len(arrs[1]) <= max_triangles:
+            return arrs[0], arrs[1]
+    raise RuntimeError("libigl decimation failed (non-manifold mesh?)")
+
+
+def cluster_decimate(V: np.ndarray, F: np.ndarray, max_triangles: int):
+    """Vertex-clustering decimation (no manifold requirement): merge vertices on a grid of cell delta, drop degenerate
+    and duplicate faces; delta grows until <= max_triangles. Returns (V, F, delta)."""
+    ext = float(np.max(np.ptp(V, axis=0)))
+    e = np.linalg.norm(V[F[:, 1]] - V[F[:, 0]], axis=1).mean()
+    delta = max(e * np.sqrt(len(F) / max_triangles), 1e-9)
+    for _ in range(30):
+        q = np.floor((V - V.min(0)) / delta).astype(np.int64)
+        _, rep, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
+        inv = inv.ravel()
+        cnt = np.bincount(inv)
+        Vc = np.stack([np.bincount(inv, V[:, k]) / cnt for k in range(3)], 1)
+        Fc = inv[F]
+        ok = (Fc[:, 0] != Fc[:, 1]) & (Fc[:, 1] != Fc[:, 2]) & (Fc[:, 0] != Fc[:, 2])
+        Fc = Fc[ok]
+        Fc = Fc[np.unique(np.sort(Fc, 1), axis=0, return_index=True)[1]]
+        if len(Fc) <= max_triangles or delta > ext:
+            return Vc, Fc, delta
+        delta *= 1.1
+    return Vc, Fc, delta
+
+
+def mesh_to_step(stl_path: str, step_path: str, max_triangles: int = 200000) -> dict:
+    """Faceted STEP (one planar face per triangle, shared edges) of an STL, decimated to <= max_triangles (PLAN D7).
+
+    The B-rep is built directly on the triangulation (BRepBuilderAPI_MakeShapeOnMesh, OCCT >= 7.6); if that is
+    unavailable or gives no closed shell, the triangles are sewn (BRepBuilderAPI_Sewing). Abaqus and CAD tools can
+    mesh the result; for analysis-quality geometry use the STL."""
+    import trimesh
+    from OCP.gp import gp_Pnt
+    from OCP.Poly import Poly_Triangulation, Poly_Triangle
+    from OCP.STEPControl import STEPControl_Writer, STEPControl_AsIs
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+    from OCP.TopAbs import TopAbs_SHELL
+    m = trimesh.load(stl_path, process=True)
+    n_in = len(m.faces)
+    dec = "none" if n_in <= max_triangles else "libigl edge collapse"
+    try:
+        V, F = decimate(m.vertices, m.faces, max_triangles)
+    except RuntimeError:
+        trimesh.repair.fill_holes(m)
+        try:
+            V, F = decimate(m.vertices, m.faces, max_triangles)
+            dec = "libigl edge collapse (after hole filling)"
+        except RuntimeError:
+            V, F, delta = cluster_decimate(np.asarray(m.vertices), np.asarray(m.faces), max_triangles)
+            dec = f"vertex clustering, cell {delta:.3f} mm (mesh not manifold for libigl)"
+    md = trimesh.Trimesh(V, F, process=True)
+    shape, method = None, None
+    try:
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeShapeOnMesh
+        tri = Poly_Triangulation(len(md.vertices), len(md.faces), False)
+        for i, p in enumerate(md.vertices, 1):
+            tri.SetNode(i, gp_Pnt(*map(float, p)))
+        for i, f in enumerate(md.faces, 1):
+            tri.SetTriangle(i, Poly_Triangle(int(f[0]) + 1, int(f[1]) + 1, int(f[2]) + 1))
+        mk = BRepBuilderAPI_MakeShapeOnMesh(tri)
+        mk.Build()
+        shape, method = mk.Shape(), "MakeShapeOnMesh"
+    except Exception:
+        shape = None
+    if shape is None or shape.IsNull():
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeFace
+        sew = BRepBuilderAPI_Sewing(1e-6)
+        for f in md.faces:
+            poly = BRepBuilderAPI_MakePolygon(*(gp_Pnt(*map(float, md.vertices[j])) for j in f), True)
+            sew.Add(BRepBuilderAPI_MakeFace(poly.Wire(), True).Face())
+        sew.Perform()
+        shape, method = sew.SewedShape(), "Sewing"
+    solid = False
+    ex = TopExp_Explorer(shape, TopAbs_SHELL)
+    if ex.More():
+        try:
+            ms = BRepBuilderAPI_MakeSolid(TopoDS.Shell_s(ex.Current()))
+            if ms.IsDone():
+                shape, solid = ms.Solid(), True
+        except Exception:
+            pass
+    w = STEPControl_Writer()
+    w.Transfer(shape, STEPControl_AsIs)
+    if w.Write(step_path) != IFSelect_RetDone:
+        raise RuntimeError(f"STEP write failed: {step_path}")
+    return dict(triangles_in=int(n_in), triangles_step=int(len(md.faces)), watertight=bool(md.is_watertight),
+                volume_mm3=float(md.volume), volume_in_mm3=float(m.volume), decimation=dec, method=method, solid=solid)
