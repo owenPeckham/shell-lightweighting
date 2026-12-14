@@ -15,6 +15,6 @@ OUT=$B/runs/$TAG; mkdir -p $OUT
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 echo "mesh $TAG $PART scale $SCALE src $SRC on $(hostname) $(date) commit $(git -C $S rev-parse --short HEAD)"
 /usr/bin/time -v $B/venv/bin/python -u $S/lw_mesh.py "$SRC" --part $PART --job $TAG --outdir $OUT --scale $SCALE \
-   ${SUMMARY:+--summary $SUMMARY} > $OUT/mesh.log 2>&1
+   ${SUMMARY:+--summary $SUMMARY} ${REF:+--ref $REF} > $OUT/mesh.log 2>&1
 RC=$?; grep -E "^(S0|size field|tetwild|DONE)" $OUT/mesh.log | cut -c1-700; grep -E "Maximum resident|Elapsed" $OUT/mesh.log
 echo "rc $RC $(date)"; [ $RC = 0 ] && touch $OUT/MESH_OK
