@@ -1255,8 +1255,11 @@ class Exporter:
         elif abs(rel0) > cfg.mass_tol:
             lim = self.delta_shell
             fl, fh = V_of(-lim) / self.V0 - 1.0, V_of(lim) / self.V0 - 1.0
-            if fl == fh:        # no outward lever (d^hi = 0 everywhere: design.uniform_wall or allow_outward false):
-                out["no_lever"] = True       # δ cannot move V; keep δ = 0, the verdict's |V/V0 − 1| ≤ vol_tol decides
+            toward = fl if rel0 > 0 else fh  # V/V0 − 1 at the δ limit on the side of the target
+            if fl * fh > 0 and abs(toward - rel0) < 0.01 * abs(rel0):
+                # no lever towards V0: δ < 0 is clipped at d = 0 (d ≈ 0 everywhere, e.g. design.uniform_wall with
+                # d_u ≈ 0, or d^hi = 0); keep δ = 0, the verdict's |V/V0 − 1| ≤ vol_tol decides
+                out["no_lever"] = True
             elif fl * fh > 0:
                 out["bracket_failed"] = dict(limit=lim, f_lo=fl, f_hi=fh)
                 ok = False
@@ -1973,8 +1976,11 @@ class GpuExporter(Exporter):
         if cfg.mass_correct and not dz.trivial_solid and abs(rel0) > cfg.mass_tol:
             lim = self.delta_shell
             fl, fh = V_of(-lim) / self.V0 - 1.0, V_of(lim) / self.V0 - 1.0
-            if fl == fh:        # no outward lever (d^hi = 0 everywhere: design.uniform_wall or allow_outward false):
-                out["no_lever"] = True       # δ cannot move V; keep δ = 0, the verdict's |V/V0 − 1| ≤ vol_tol decides
+            toward = fl if rel0 > 0 else fh  # V/V0 − 1 at the δ limit on the side of the target
+            if fl * fh > 0 and abs(toward - rel0) < 0.01 * abs(rel0):
+                # no lever towards V0: δ < 0 is clipped at d = 0 (d ≈ 0 everywhere, e.g. design.uniform_wall with
+                # d_u ≈ 0, or d^hi = 0); keep δ = 0, the verdict's |V/V0 − 1| ≤ vol_tol decides
+                out["no_lever"] = True
             elif fl * fh > 0:
                 out["bracket_failed"] = dict(limit=lim, f_lo=fl, f_hi=fh)
                 ok = False

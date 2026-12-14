@@ -47,7 +47,7 @@ HIST_COLS = ["start", "it", "phase", "growth_step", "R_k", "J", "K_K0", "P_P0", 
              "n_restore", "eig_iters", "eig_converged", "active_dof", "fe_engine", "t_geometry", "t_fe", "t_R", "t_mma",
              "t_pull", "t_mmasub", "t_restore", "t_upload", "t_iter", "gpu_mem_GiB", "gpu_peak_GiB", "host_peak_GiB",
              "c_norm", "sliver_w", "stress_p", "beta", "V_V0", "g_max", "c_ratio", "lam1_ratio", "lam_gamma",
-             "wall_t"]                                   # wall_t: design.uniform_wall thickness (mm), NaN otherwise
+             "wall_d", "wall_a", "wall_w"]               # design.uniform_wall d_u, a_u, w = d_u + a_u (mm); NaN otherwise
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -517,7 +517,7 @@ def design_space(ctx: Context, phase: int, D_comp: float, hollow=None, h_g: floa
     d_hi = np.minimum.reduce([ctx.r_out - d["gap_mm"], ctx.keepout - d["keep_out_clearance_mm"],
                               np.full(nv, D_comp)]).clip(0.0)
     uniform = bool(d.get("uniform_wall", False))
-    if not d["allow_outward"] or uniform:            # §11 A2: the uniform wall has no outward growth (d = 0)
+    if not d["allow_outward"]:
         d_hi[:] = 0.0
     v_min = ccfg.void_min_eff(cfg)                 # §8 item 5: ≥ hole_d + clearance when escape holes are on
     thin = passive_thin(a_hi, m["t_min_mm"], v_min)
@@ -682,8 +682,9 @@ def load_design(run_dir: str, start: str = "solid", phase: int | None = None) ->
         raise FileNotFoundError(f"no design_{start}_phase*.npz in {run_dir}")
     z = np.load(files[-1])
     H = z["hollow"]
+    wall = ({k: float(z[f"wall_{k}"]) for k in ("d", "a", "w")} if "wall_d" in z.files else None)  # uniform_wall
     return dict(xi=z["xi"], hollow=H.astype(bool) if H.size else None, D_comp=float(z["D_comp"]),
-                phase=int(z["phase"]), R=z["R"] if z["R"].size else None)
+                phase=int(z["phase"]), R=z["R"] if z["R"].size else None, wall=wall)
 
 
 def evaluate(ctx: Context, xi, phase: int, shift=None, D_comp: float | None = None, hollow=None, log=None) -> dict:
@@ -783,14 +784,14 @@ class RunState:
 
 
 GROWTH_ARRAYS = ("best_xi", "best_H")
-GROWTH_SCALARS = ("step", "R_k", "done", "in_step", "J_prev_it", "low", "best_J", "best_k", "best_viol", "best_t")
+GROWTH_SCALARS = ("step", "R_k", "done", "in_step", "J_prev_it", "low", "best_J", "best_k", "best_viol", "best_wd", "best_wa")
 
 
 def new_growth() -> dict:
     """Growth state: next boundary `step`, R_k, J at each boundary J_b, MMA iterations of each step n_it, iterations in
     the current step, J of the previous iteration, consecutive low-gain steps, best boundary (J, ξ, H, k), done."""
     return dict(step=0, R_k=np.nan, J_b=[], n_it=[], done=False, in_step=0, J_prev_it=None, low=0, best_J=None,
-                best_xi=None, best_H=None, best_k=-1, best_viol=None, best_t=None)
+                best_xi=None, best_H=None, best_k=-1, best_viol=None, best_wd=None, best_wa=None)
 
 
 def boundary_better(J: float, viol: float, best_J, best_viol, lightweight: bool, tol: float) -> bool:
@@ -861,7 +862,7 @@ class Run:
         none = np.zeros(0)
         np.savez(self._ckpt_path(rs), xi=rs.xi, phase=rs.phase, it=rs.it, c_norm=rs.c_norm,
                  lam_gamma=np.nan if getattr(self, "lam_gamma", None) is None else self.lam_gamma,
-                 wall_t=np.nan if getattr(self, "wall_t", None) is None else self.wall_t,
+                 wall=np.full(2, np.nan) if getattr(self, "wall", None) is None else self.wall,
                  s_J=np.nan if rs.s_J is None else rs.s_J, D_comp=rs.D_comp, hours_used=rs.hours_used,
                  rng=np.random.default_rng(self.cfg["optimiser"]["seed"]).bit_generator.state["state"]["state"],
                  hollow=none if rs.hollow is None else rs.hollow, has_growth=bool(rs.growth),
@@ -882,8 +883,8 @@ class Run:
         z = np.load(files[-1])
         lg = float(z["lam_gamma"]) if "lam_gamma" in z.files else np.nan
         self.lam_gamma = None if np.isnan(lg) else lg
-        wt = float(z["wall_t"]) if "wall_t" in z.files else np.nan
-        self.wall_t = None if np.isnan(wt) else wt
+        wl = np.asarray(z["wall"], float) if "wall" in z.files else np.full(2, np.nan)
+        self.wall = None if np.isnan(wl).any() else wl
         opt = {k[4:]: z[k] for k in z.files if k.startswith("opt_")}
         sJ = float(z["s_J"])
         hollow = growth = None
@@ -893,7 +894,7 @@ class Run:
             growth = new_growth()
             for k in GROWTH_SCALARS:                     # best_viol: absent in checkpoints before PLAN_lightweight
                 v = float(z[f"g_{k}"]) if f"g_{k}" in z.files else np.nan
-                growth[k] = None if np.isnan(v) and k in ("J_prev_it", "best_J", "best_viol", "best_t") else v
+                growth[k] = None if np.isnan(v) and k in ("J_prev_it", "best_J", "best_viol", "best_wd", "best_wa") else v
             for k in ("step", "in_step", "low", "best_k"):
                 growth[k] = int(growth[k])
             growth["done"] = bool(growth["done"])
@@ -958,13 +959,13 @@ class Run:
         lw = ccfg.is_lightweight(cfg)                    # PLAN_lightweight: min V/V0, no mass restoration
         feas_tol = ccfg.feasibility_log_tol(cfg)
         nv = ctx.surf.n_vertices
-        uw = bool(cfg["design"].get("uniform_wall", False))   # §11 A2: one wall thickness t (UniformWall)
+        uw = bool(cfg["design"].get("uniform_wall", False))   # §11 A2: uniform d_u, a_u (UniformWall)
         if uw and (self.start != "solid" or not lw):
             raise ValueError("design.uniform_wall needs the solid start and objective.type = 'lightweight'")
         rs = self.load_latest() if resume else None
         fresh = rs is None
         if fresh:
-            self.wall_t = None
+            self.wall = None
         if fresh:
             rs = RunState(self.start, 0, 0, self.initial_xi(nv), 1.0, None, None,
                           cfg["design"]["outward_extent_initial_mm"], 0.0)
@@ -1001,8 +1002,8 @@ class Run:
                 uwm = UniformWall(model.ds) if uw else None
                 if not solid_init:                               # §1: ξᵈ = 0, a = r_MA (geometrically solid)
                     rs.xi[:nv] = 0.0
-                    if uw:                                       # t = max r_MA: solid (UniformWall.start_t)
-                        self.wall_t = uwm.start_t()
+                    if uw:                                       # d_u = 0, a_u = max r_MA: solid (UniformWall)
+                        self.wall = uwm.start()
                     else:
                         rs.xi[nv:] = solid_start_xi_a(model.ds)
                     solid_init = True
@@ -1043,19 +1044,19 @@ class Run:
                 xi[:nv][model.ds.passive] = 0.0
                 xi[nv:][model.ds.passive] = 1.0
                 act = model.active_mask()
-                dxdt = None
-                if uw:                                           # ξ = (0, ξᵃ(t)) on U = non-passive ∩ H
-                    self.wall_t = float(np.clip(self.wall_t, uwm.t_lo, uwm.t_hi))
-                    xi[:nv] = 0.0
-                    xi[nv:], dxdt = uwm.xi_a(self.wall_t, act[nv:])
-                    self.log(f"[cshell] uniform wall: t {self.wall_t:.4f} mm in [{uwm.t_lo:.4f}, {uwm.t_hi:.4f}]")
+                Jw = None
+                if uw:                                           # ξ(d_u, a_u) on U = non-passive ∩ H
+                    self.wall = uwm.from_s(uwm.to_s(self.wall))
+                    xi, Jw = uwm.fields(self.wall, act[nv:])
+                    self.log(f"[cshell] uniform wall: d_u {self.wall[0]:.4f} mm in [0, {uwm.d_top:.4f}], a_u "
+                             f"{self.wall[1]:.4f} mm in [0, {uwm.a_top:.4f}]")
 
                 def n_var():                                     # MMA variables: ξ[act], or s(t) (uniform wall)
-                    return 1 if uw else int(act.sum())
+                    return 2 if uw else int(act.sum())
 
                 def red(g):                                      # full ∂R/∂ξ (2 nv) → ∂R/∂(MMA variables)
-                    if uw:                                       # ∂R/∂s = Σ_U ∂R/∂ξᵃ_i dξᵃ_i/dt (t_hi − t_lo)
-                        return np.array([float(np.asarray(g)[nv:] @ dxdt) * (uwm.t_hi - uwm.t_lo)])
+                    if uw:                                       # ∂R/∂s = Jᵀ ∂R/∂ξ · (d_top, a_top)
+                        return (np.asarray(g, float) @ Jw) * uwm.scale
                     return g[act]
                 nres = 0
                 if not lw:
@@ -1109,14 +1110,14 @@ class Run:
                         if boundary_better(fe["J"], fe["viol"], gr["best_J"], gr.get("best_viol"), lw, feas_tol):
                             gr["best_J"], gr["best_xi"], gr["best_H"], gr["best_k"], gr["best_viol"] = (
                                 float(fe["J"]), xi.copy(), rs.hollow.copy(), k, float(fe["viol"]))
-                            gr["best_t"] = self.wall_t if uw else None
+                            gr["best_wd"], gr["best_wa"] = (float(self.wall[0]), float(self.wall[1])) if uw else (None, None)
                         if stop:
                             gr["done"] = True
                             if gr["best_k"] != k:                # revert to the best boundary design
                                 xi, rs.hollow = gr["best_xi"].copy(), gr["best_H"].copy()
                                 model.set_hollow(rs.hollow)
                                 if uw:
-                                    self.wall_t = gr["best_t"]
+                                    self.wall = np.array([gr["best_wd"], gr["best_wa"]], float)
                                 fe, sab = self._eval(model, xi, st, base, c_norm, None)
                                 last = (fe, xi.copy())
                                 why += f"; reverted to boundary {gr['best_k']} (J {gr['best_J']:+.5f})"
@@ -1136,7 +1137,7 @@ class Run:
                         gr["step"], gr["R_k"] = k + 1, R_k
                         act = model.active_mask()
                         if uw:                                   # H grew: the new vertices of U get the wall t
-                            xi[nv:], dxdt = uwm.xi_a(self.wall_t, act[nv:])
+                            xi, Jw = uwm.fields(self.wall, act[nv:])
                         if not lw:
                             xi, eta, nres = restore_mass(xi, vol, vol_grad, model.V0, act, tol=opt["mass_tol"])
                         optimiser = new_optimiser(n_var())
@@ -1189,15 +1190,15 @@ class Run:
                         e = V / model.V0 - 1.0
                         g = np.array([e - tau, -e - tau] + g_con) / np.array([tau, tau] + [1.0] * len(cons))
                         dg = np.vstack([gV / tau, -gV / tau] + dg_con)
-                    x_act = np.array([uwm.s_of(self.wall_t)]) if uw else xi[act]
+                    x_act = uwm.to_s(self.wall) if uw else xi[act]
                     t1 = time.time()
                     x_new = optimiser.step(x_act, f0, df0, g, dg)
                     t_mmasub = time.time() - t1
                     xi_new = xi.copy()
-                    t_eval = self.wall_t if uw else np.nan       # the wall of the evaluated design (history)
+                    w_eval = self.wall.copy() if uw else np.full(2, np.nan)   # the evaluated design's wall (history)
                     if uw:
-                        self.wall_t = uwm.t_of(x_new)
-                        xi_new[nv:], dxdt = uwm.xi_a(self.wall_t, act[nv:])
+                        self.wall = uwm.from_s(x_new)
+                        xi_new, Jw = uwm.fields(self.wall, act[nv:])
                     else:
                         xi_new[act] = x_new
                     t_mma = time.time() - t0
@@ -1243,13 +1244,14 @@ class Run:
                                t_restore=t_res, t_upload=getattr(model, "t_upload", 0.0), t_iter=time.time() - t_it,
                                gpu_mem_GiB=_gpu_mem(), gpu_peak_GiB=fe["gpu_peak"], host_peak_GiB=host_peak_gib(),
                                c_norm=c_norm, sliver_w=w_s, stress_p=st.stress_p, beta=st.beta,
-                               V_V0=fe["V_V0"] if lw else mass_err + 1.0, g_max=fe["viol"], wall_t=t_eval)
+                               V_V0=fe["V_V0"] if lw else mass_err + 1.0, g_max=fe["viol"], wall_d=w_eval[0],
+                               wall_a=w_eval[1], wall_w=w_eval[0] + w_eval[1])
                     self._history(row)
                     self.log(f"[{self.start}] ph {ph} it {it:3d}  J {fe['J']:+.5f}  K/K0 {row['K_K0']:.4f}  P/P0 {row['P_P0']:.4f}  λB/λB0 "
                              f"{row['lamB_ratio']:.4f}  σ/σ0 {row['sig_ratio']:.4f}  V/V0-1 {mass_err:+.1e}  closed "
                              f"{closed_frac:.3f}  H {hollow_frac:.3f}  |dξ̃| {dxi:.4f}  FE {fe['t_fe']:.1f}s "
                              f"it {row['t_iter']:.1f}s" + (f"  g_max {fe['viol']:+.4f}" if lw else "")
-                             + (f"  t {t_eval:.4f} mm" if uw else ""))
+                             + (f"  d_u {w_eval[0]:.4f} a_u {w_eval[1]:.4f} mm" if uw else ""))
                     if not lw and abs(mass_err) > opt["mass_tol"] * 1.0001:
                         raise RuntimeError(f"R1 violated after restoration: V/V0 - 1 = {mass_err:.2e}")
                     if gr is not None and not gr["done"]:
@@ -1272,7 +1274,9 @@ class Run:
                     if self.max_hours and (time.time() - self.t_begin) / 3600 >= self.max_hours:
                         self.log(f"[cshell] --max-hours reached; checkpoint written, resume with --resume")
                         return dict(status="paused", phase=ph, iteration=it + 1)
-                    if self._check_extension(model, xi, nv):
+                    # uniform wall: no outward-extent extension (d is global, so doubling D_comp re-bands the whole
+                    # part: MBB 36 -> 178 M cells in phase 0, host OOM in phase 1); d_u <= d^hi <= D_comp
+                    if not uw and self._check_extension(model, xi, nv):
                         extended = True
                         break
                 if extended:                                     # §3.5: double D_comp, rebuild, re-map, restore, reset MMA
@@ -1306,7 +1310,7 @@ class Run:
             np.savez(os.path.join(self.out, f"design_{self.start}_phase{ph}.npz"), xi=xi, phase=ph, D_comp=rs.D_comp,
                      hollow=np.zeros(0, bool) if rs.hollow is None else rs.hollow,
                      R=np.zeros(0) if self.last_R is None else self.last_R,
-                     **({"wall_t": self.wall_t} if uw else {}))
+                     **({"wall_d": self.wall[0], "wall_a": self.wall[1], "wall_w": self.wall.sum()} if uw else {}))
             self.write_fields(model, xi, rs.hollow, surf_vm)
             rs = RunState(self.start, ph + 1, 0, xi, c_norm, None, None, rs.D_comp, rs.hours_used, rs.hollow,
                           rs.growth)
