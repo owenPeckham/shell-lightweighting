@@ -120,6 +120,7 @@ DEFAULTS = {
     "report": {
         "enabled": True,
         "dpi": 130,
+        "modes": True,                 # lightweight: first 3 buckling modes of solid and final (modes.json/.npz)
     },
     "verbose": True,
 }

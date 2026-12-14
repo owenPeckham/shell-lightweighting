@@ -48,6 +48,8 @@ python -m dshell run cfg.json --out runs_dshell/X/L-bracket      # exact run dir
 python -m dshell reference cfg.json --out DIR                     # c0, lambda1_0 of the solid on the opt and check grids
 python -m dshell run cfg.json --set objective.type=constant_mass  # the original constant-mass search
 python -m dshell run cfg.json --set search.mode=uniform           # uniform-shell comparator (k = 0, budget 8)
+python -m dshell modes RUN_DIR [...] [--force]                    # buckling modes 1-3 of solid and final (lightweight runs)
+python -m dshell report --modes RUN_DIR                           # compute missing modes, then rebuild the report
 ```
 
 ## Lightweight mode (default)
@@ -57,6 +59,25 @@ c\* and lambda\* are the solid's values on the same grid (relative) unless `requ
 are given (absolute); both are recorded in `run_info.json` (`lightweight.requirements`) and `summary.json`. There is
 no strength constraint: the yield and strength factors sigma_y/sigma_bar and sigma_UTS/sigma_bar (`material.yield_MPa`
 36.6, `material.uts_MPa` 48.3; sigma_bar = the 0.995 volume-weighted von Mises quantile, 2 mm BC exclusion) are reported.
+
+**Report (lightweight runs).** The summary and the capacity page (`08_capacity_modes`) show the constraints c/c\* and
+lambda1/lambda\* of the solid and the final design (or the rejected best candidate) on the optimisation grid and the
+0.4 mm check grid, with c\*, lambda\*, relative/absolute mode, margin and kappa_b; strength appears only as the yield and
+strength factors. The heuristic Euler-strut/plate capacities of the constant-mass mode remain as a labelled diagnostic
+table on that page. `08a_buckling_modes` shows the first three linear buckling modes (solid row, final row; deformed
+surface cells coloured by |phi|) with lambda_j and a tag:
+
+- **local** if E_v > 0.5 and E_v >= 1.5 V_v, else **global**. E_v = share of the modal strain energy
+  (U_e = 1/2 phi_e^T K_e phi_e) in cells within 3 t_min (3.6 mm) of an interior void surface (enclosed cavity), V_v = share
+  of the material volume in the same cells. The ratio keeps a thin shell (V_v ~ 0.9) from being local just because all of
+  it is near the cavity. The solid has no cavity (V_v = 0): all its modes are global. E_v, V_v, E_v/V_v are reported;
+- **+ BC** if > 50 % lies within `buckling.exclude_bc_mm` (2 mm) of a clamped node.
+
+The modes come from `python -m dshell modes` (`dshell/modes.py`; `modes.json`, `modes.npz`, `modes.log`), which `run`
+calls at the end of every lightweight run (`report.modes`, default true; two extra optimisation-grid analyses). For older
+run directories it rebuilds geometry, SDF, segmentation and the final design (k, s, rank order from `run_info.json`)
+and repeats FE + LOBPCG; lambda1 must match the run's to 1e-3 relative (`consistent` in modes.json; exit code 2
+otherwise). Array over many run directories: `dshell/cluster/modes_report.sh` (usage in the script).
 
 Design (k, s): the first k R-ranked regions (plus mounts) solid, the rest hollow with one common wall s >= `manufacturing.t_min_mm`.
 Search (`dshell/lightweight.py`): solid reference; screen `search.n_screen` = 4 k values (k = 0 always) at the floor and at the
@@ -99,7 +120,7 @@ into neighbours; was hard-coded). `grid.seg_mm` (1.0) sets the skeleton resoluti
 
 ## Outputs (`<output_dir>/<name>/`)
 
-`final_design.stl` (the part to print), `final_design.step` (lightweight mode: faceted STEP of the final mesh decimated to <= `export.step_max_triangles` = 200k, or the input STEP when the solid is kept), `history.csv` (one row per FE analysis: stage, k, s, V/V0, c, c/c\*, lambda1, lambda1/lambda\*, PCG and LOBPCG iterations, convergence, static and eigen seconds, peak RSS), `best_candidate.stl`, `original.stl`, `report.pdf`, `plots/*.png`, `summary.json/.txt`, `run_info.json` (with provenance), `regions.csv`, `evaluations.csv`, `mass_sweep.csv`, `escape_holes.csv`, `sensitivity.csv` (decision re-scored for other K_eff and failure stress), `arrays.npz`, `run_log.txt`.
+`final_design.stl` (the part to print), `final_design.step` (lightweight mode: faceted STEP of the final mesh decimated to <= `export.step_max_triangles` = 200k, or the input STEP when the solid is kept), `history.csv` (one row per FE analysis: stage, k, s, V/V0, c, c/c\*, lambda1, lambda1/lambda\*, PCG and LOBPCG iterations, convergence, static and eigen seconds, peak RSS), `best_candidate.stl`, `original.stl`, `report.pdf`, `plots/*.png`, `summary.json/.txt`, `run_info.json` (with provenance), `regions.csv`, `evaluations.csv`, `mass_sweep.csv`, `escape_holes.csv`, `sensitivity.csv` (decision re-scored for other K_eff and failure stress), `arrays.npz`, `run_log.txt`; lightweight runs also `modes.json`/`modes.npz` (buckling modes 1-3 and tags).
 
 The committed example results are in `examples/dshell/runs/<part>/` (from before the rename, so their texts say `vshell`; no STLs).
 
@@ -109,6 +130,7 @@ The committed example results are in `examples/dshell/runs/<part>/` (from before
 python -m pytest tests/dshell -q             # all (~10 min; on a cluster: sbatch dshell/cluster/cpu_test.sh)
 python tests/dshell/compare_runs.py A B --rtol 1e-6   # constant_mass guard (old code is not bit-reproducible run to run:
                                              # pyamg's aggregation setup varies at ~1e-13)
+python -m pytest tests/dshell/test_modes.py  # mode tag classifier, cavity distance (seconds)
 python tests/dshell/test_basic.py            # element, patch test, beam vs Timoshenko, selectors (~1 min)
 python tests/dshell/validate_tubes.py 0.8    # Study 2 tubes vs the paper's Abaqus results (~4 min)
 python tests/dshell/validate_thin_wall.py    # thin-wall mesh convergence (~5 min)

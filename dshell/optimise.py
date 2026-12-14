@@ -152,8 +152,10 @@ class Run:
         return self.grid.phi.copy() if design.get("original") else self.grid.full_psi(design["psi_a"])
 
     # ------------------------------------------------------------------------------------------
-    def analyse(self, design, label, fe_k=None, buckle=False, warm=None):
-        """FE + metrics of one design; fe_k: FE cell = fe_k * sdf_mm (default grid.fe_factor); buckle: also lambda1."""
+    def analyse(self, design, label, fe_k=None, buckle=False, warm=None, keep_modes=False):
+        """FE + metrics of one design; fe_k: FE cell = fe_k * sdf_mm (default grid.fe_factor); buckle: also lambda1.
+        keep_modes: also return the FE mesh and clamped-node coordinates (met["_mesh"], met["_fixed_xyz"]) for
+        dshell/modes.py; the mode shapes are in met["_warm"].phi."""
         cfg = self.cfg
         t0 = time.time()
         psi = self.psi_full(design)
@@ -209,6 +211,8 @@ class Run:
                                   exclude_bc_mm=b["exclude_bc_mm"], vf_min=b["vf_min"], warm=warm, log=self.log)
             met["_warm"] = bk.pop("warm")
             met.update(lam1=bk["lam1"], buckling=bk, buckling_time=time.time() - t1, fe_time=time.time() - t0)
+        if keep_modes:
+            met.update(_mesh=mesh, _fixed_xyz=mesh.X[fixed])
         self._t("fe", t0)
         bk = met.get("buckling") or {}
         self.history.append(dict(stage=self.stage, label=label, k=design.get("k"), s=design.get("s"), fe_mm=hfe,

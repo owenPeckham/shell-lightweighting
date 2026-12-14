@@ -1,4 +1,4 @@
-"""Command line: python -m dshell {run, faces, report, init} ..."""
+"""Command line: python -m dshell {run, reference, faces, report, modes, init} ..."""
 from __future__ import annotations
 
 import argparse
@@ -69,8 +69,20 @@ def cmd_faces(a):
 def cmd_report(a):
     from . import report
     for d in a.run_dirs:
+        if a.modes:
+            from . import modes
+            modes.modes_for_run_dir(d)
         report.write_report(d, dpi=a.dpi)
     return 0
+
+
+def cmd_modes(a):
+    from . import modes
+    bad = 0
+    for d in a.run_dirs:
+        J = modes.modes_for_run_dir(d, force=a.force)
+        bad += int(J is not None and not J.get("consistent", True))
+    return 2 if bad else 0
 
 
 def cmd_init(a):
@@ -114,7 +126,13 @@ def main(argv=None):
     rp = sub.add_parser("report", help="(re)write report.pdf for run directories")
     rp.add_argument("run_dirs", nargs="+")
     rp.add_argument("--dpi", type=int, default=130)
+    rp.add_argument("--modes", action="store_true", help="first compute missing buckling modes (python -m dshell modes)")
     rp.set_defaults(func=cmd_report)
+    md = sub.add_parser("modes", help="buckling modes 1-3 of the solid and the final design of lightweight run directories "
+                                      "(modes.json/.npz; exit 2 if lambda1 disagrees with the run's by > 1e-3)")
+    md.add_argument("run_dirs", nargs="+")
+    md.add_argument("--force", action="store_true", help="recompute even if modes.json exists")
+    md.set_defaults(func=cmd_modes)
     i = sub.add_parser("init", help="write a template config for a STEP file")
     i.add_argument("step")
     i.add_argument("--out")
