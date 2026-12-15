@@ -54,3 +54,8 @@ dshell-rw2_default_mbb_s1_riksA mbb dshell-rw2_default_mbb_s1 1 - riks
 dshell-rw2_default_mbb_s1_riksB mbb dshell-rw2_default_mbb_s1 1 - riks
 dshell-rw2_default_mbb_s1_riksC mbb dshell-rw2_default_mbb_s1 1 - riks
 dshell-rw2_default_lbracket_s444 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/L-bracket/final_design.stl 0.444 /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/L-bracket/summary.json final
+solidstl_mbb_s1_bil mbb solidstl_mbb_s1 1 - bil
+solidstl_mbb_s667_bil mbb solidstl_mbb_s667 0.667 - bil
+cshell-dfamon_mbb_s667_bil mbb cshell-dfamon_mbb_s667 0.667 - bil
+dshell-rw2_default_mbb_s1_bil mbb dshell-rw2_default_mbb_s1 1 - bil
+dshell-rw2_default_mbb_s667_bil mbb dshell-rw2_default_mbb_s667 0.667 - bil

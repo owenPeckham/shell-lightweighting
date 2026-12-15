@@ -20,7 +20,10 @@ others=$(squeue -u $USER -h -n lw_feeder -t R -o %A | grep -v "^${SLURM_JOB_ID}$
 cd $W
 UNTIL=$(( $(date +%s) + 3*86400 - 3600 ))          # one hour before the 3-day limit
 echo "feeder job $SLURM_JOB_ID on $(hostname) $(date), until $(date -d @$UNTIL)"
-$B/venv/bin/python -u $S/feeder.py --interval 300 --until $UNTIL
+# Study cap 578 (Owen 15 Dec): 222 tokens left for chapter4-requirements study/prerun (pr_abq_*); back to 800 by
+# itself once that study's driver writes ABAQUS_DONE. Total over all Abaqus jobs stays <= 800 throughout.
+$B/venv/bin/python -u $S/feeder.py --interval 300 --until $UNTIL --cap 578 --total-cap 800 \
+  --restore-when /user/work/ub19899/Chapter_4/prerun/ABAQUS_DONE --restore-cap 800
 RC=$?
 echo "feeder rc $RC $(date)"
 if [ $RC = 3 ] && [ ! -e $B/STOP ]; then

@@ -80,8 +80,9 @@ def park(tag, st):
 
 
 def tokens():
-    r, p = sh(os.path.join(S, 'abq_tokens.sh')).split()[:2]
-    return int(r), int(p)
+    """(held, pending) over ALL Abaqus jobs of the user, and (held, pending) of this study's lw_* jobs"""
+    v = [int(x) for x in sh(os.path.join(S, 'abq_tokens.sh')).split()[:4]]
+    return v[0], v[1], v[2], v[3]
 
 
 def slots():
@@ -179,13 +180,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--interval', type=int, default=300); ap.add_argument('--cap', type=int, default=800)
     ap.add_argument('--slots', type=int, default=48)
+    ap.add_argument('--total-cap', type=int, default=800, help='all Abaqus jobs of the user together (rule 7)')
+    ap.add_argument('--restore-when', default=None, help='when this file exists, the study cap returns to --restore-cap')
+    ap.add_argument('--restore-cap', type=int, default=800)
     ap.add_argument('--until', type=float, default=0, help='epoch seconds: return 3 at this time (the Slurm wrapper resubmits)')
     ap.add_argument('--riks-bases', default='solidstl_cantilever_s1,solidstl_lbracket_s1,solidstl_mbb_s1,'
                     'cshell-default_cantilever_s1,cshell-default_lbracket_s1,cshell-default_mbb_s1,cshell-uniformwall2_lbracket_s1,'
                     'dshell-rw2_default_lbracket_s1,dshell-rw2_default_mbb_s1')
     a = ap.parse_args()
-    log('feeder start (cap %d tokens, %d slots)' % (a.cap, a.slots))
+    log('feeder start (study cap %d tokens, total cap %d, %d slots%s)' % (a.cap, a.total_cap, a.slots,
+        ', restore to %d when %s exists' % (a.restore_cap, a.restore_when) if a.restore_when else ''))
     while not os.path.exists(os.path.join(B, 'STOP')):
+        if a.restore_when and a.cap != a.restore_cap and os.path.exists(a.restore_when):
+            log('restore: %s exists -> study cap %d -> %d' % (a.restore_when, a.cap, a.restore_cap)); a.cap = a.restore_cap
         regate_pending()
         make_riks(a.riks_bases.split(','))
         make_bil()
@@ -201,8 +208,8 @@ def main():
             ready.append(r)
         ready.sort(key=lambda r: priority(r['tag']))
         for r in ready:
-            held, pend = tokens()
-            if a.cap - held - pend < TOK8 or slots() >= a.slots:
+            held, pend, held_lw, pend_lw = tokens()
+            if a.cap - held_lw - pend_lw < TOK8 or a.total_cap - held - pend < TOK8 or slots() >= a.slots:
                 break
             riks = '_riks' in r['tag']
             mn = mesh_nodes(r['tag']) / 1e6
@@ -211,7 +218,8 @@ def main():
             res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1'))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')
-            log('submit %s (%.2f M nodes, %d GB, %s, held %d pending %d): %s' % (r['tag'], mn, mem, tim, held, pend, res[-120:]))
+            log('submit %s (%.2f M nodes, %d GB, %s; study held %d pending %d, all held %d pending %d): %s'
+                % (r['tag'], mn, mem, tim, held_lw, pend_lw, held, pend, res[-120:]))
             time.sleep(3)
         # meshes that ended without a mesh (timeout / OOM): resubmit once with 20 h, 64 GB
         for r in R:
