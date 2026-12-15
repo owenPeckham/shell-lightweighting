@@ -103,7 +103,7 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 
 - S1 first solid [measured, 20878267_8]: solidstl_lbracket_s1 (bundle STL) 208 834 C3D10, all gates pass, pad
   799.97 mm², 12 min. The gmsh-tessellated STEP solids (`solid_*`) are the slow ones (sliver triangles).
-- D8 (Claude, 2026-12-15, provisional): reference solid for the ratios = `solidstl` (the bundle's 0.02 mm tessellation of
+- D8 (Claude, 2026-12-15, APPROVED by Owen 2026-12-15 07:5x; was provisional): reference solid for the ratios = `solidstl` (the bundle's 0.02 mm tessellation of
   the same STEP; its volume is the tools' `mass.solid_g`), `solid` (STEP via gmsh) kept as a cross-check and fallback.
   Brief §2 allows either ("Solid *.step, or the tools' original STL").
 
@@ -112,7 +112,7 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   eigenvalues found in the interval is different from the number expected" (Sturm count). My ABQ_OK marker was set
   anyway (extraction read the partial ODB): fixed, ABQ_OK now requires "COMPLETED SUCCESSFULLY"; its post (20881196,
   mine) cancelled before running.
-- D9 (Claude, 2026-12-15, provisional): Cantilever and L-bracket decks put the Buckle step FIRST, from the unloaded base
+- D9 (Claude, 2026-12-15, APPROVED by Owen 2026-12-15 07:5x; was provisional): Cantilever and L-bracket decks put the Buckle step FIRST, from the unloaded base
   state, min eigenvalue 0 (λ = eigenvalue) — the brief's S3 wording and chapter4's positive-only `reqpos` Lanczos for
   the L-bracket. No contact, so λ equals the Static-then-Buckle value. MBB keeps Static → Buckle (closed floor contact
   in the buckle step, D2). `redeck.py` rewrites existing decks (mesh unchanged, original kept as .inp.static_first);
@@ -138,7 +138,7 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   component (checked), supports fine (3 holes r 4.25 mm, ~4 700 nodes, 211 mm² each), Static step had no zero-pivot /
   singularity warning, distorted-element warnings are mild (42, quality ≥ 0.013; solid 13, uniform 22). So the zero λ
   come from local modes with very large geometric stiffness or a near-mechanism, not a singular K.
-- D10 (Claude, 2026-12-15, provisional, this row only so far): Lanczos minimum eigenvalue λ_min = 1 (a mode below 1
+- D10 (Claude, 2026-12-15, APPROVED by Owen 2026-12-15 07:5x; was provisional, this row only so far): Lanczos minimum eigenvalue λ_min = 1 (a mode below 1
   fails the requirement tenfold, so it changes no conclusion; the physical spectrum starts at 11.99). Rerun 20882309.
   Diagnostic copy `diagzero-cshell-default_lbracket_s1` (20882310) extracts the modes with λ ≤ 1 and renders them, to
   see whether they mark a real defect (a loose flap or membrane in the export) or numerics. Deck with λ_min 0 kept as
@@ -149,7 +149,7 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   −0.07 / −0.24 %; dshell pad itself −5.1 % vs the 800 mm² footprint, reported). dshell MBB pad vs source −1.9 / −2.0 %:
   the mesh's 0.6–2 mm boundary faces straddle the footprint line where the dshell pad extends to it (A5 imprinted the
   footprint into the STEP; impossible on an STL); load stays P0 exactly.
-- D6b (Claude, 2026-12-15, provisional): pad gate vs source ±3 % where the mesh cannot follow the footprint line
+- D6b (Claude, 2026-12-15, APPROVED by Owen 2026-12-15 07:5x; was provisional): pad gate vs source ±3 % where the mesh cannot follow the footprint line
   (dshell MBB); the deviation is recorded per row (`pad_area_rel_src`, `pad_area_rel_nominal`).
 - dshell MBB s1 mesh REJECTED: 4 052 929 tets with median edge 0.013 mm (min volume 1.8e-8 mm³) although its size
   field was normal and every other gate passed; s667 is normal (2 107 048, median 0.574 mm). New S1 gate: median edge
