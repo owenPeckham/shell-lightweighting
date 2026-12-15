@@ -115,11 +115,23 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   STEP-route solids (`solid_*`, cross-check only, D8) timed out at 2 h stuck in optimisation (1–2 GB): resubmitted
   6 h, niced (20881394).
 
+- cshell-default_lbracket_s1 Lanczos failed again on the D9 deck (20881199_1, 98 min): the .msg lists 50 accepted
+  eigenvalues of which **8 are ≈ 0 (3.3e-9 … 9.2e-6)**, then 11.99, 13.03, 13.68, … The mesh is one face-connected
+  component (checked), supports fine (3 holes r 4.25 mm, ~4 700 nodes, 211 mm² each), Static step had no zero-pivot /
+  singularity warning, distorted-element warnings are mild (42, quality ≥ 0.013; solid 13, uniform 22). So the zero λ
+  come from local modes with very large geometric stiffness or a near-mechanism, not a singular K.
+- D10 (Claude, 2026-12-15, provisional, this row only so far): Lanczos minimum eigenvalue λ_min = 1 (a mode below 1
+  fails the requirement tenfold, so it changes no conclusion; the physical spectrum starts at 11.99). Rerun 20882309.
+  Diagnostic copy `diagzero-cshell-default_lbracket_s1` (20882310) extracts the modes with λ ≤ 1 and renders them, to
+  see whether they mark a real defect (a loose flap or membrane in the export) or numerics. Deck with λ_min 0 kept as
+  .inp.lmin0.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
 | S1 mesh cshell designs: rerun of the timed-out rows | 20879917, 20878745, 20879982 | see Known problems | → regate if needed, S3 |
-| S3 L-bracket rows (D9 decks), 8 cores, 40 GB / 2.5 h | 20881199 (was 20880182) | 6caaef9 | bg → driver post |
+| cshell-default L-bracket s1 λ_min 1 (D10) + zero-mode diagnostic | 20882309 / 20882310 | ca44faf | bg → zero-mode renders, post |
+| ~~S3 L-bracket rows (D9 decks)~~ solid OK, cshell-default Lanczos fail | 20881199 (was 20880182) | 6caaef9 | bg → driver post |
 | ~~S2 pilot~~ done: 8 cores chosen | 20878912 / 20878913 | 8c2ae2b | – |
 | S3 uniform L-bracket s1 (D9) + static-first cross-check post | 20881288 / 20881289 | c07d4e3 | bg → driver post |
 | S3 reference solids (5 rows), 8 cores, 48 GB / 5 h | 20881400 | c265eb7 | bg → driver post |
