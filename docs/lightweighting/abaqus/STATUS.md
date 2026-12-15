@@ -21,6 +21,11 @@ Submission order (feeder `priority()`): (1) cshell Cantilever s667 and the s1 su
    progress). S0 20878173 + S1 20878174 (dshell-rw2_default L-bracket/MBB, 2 scales) → S3–S6 with the rest.
 4. S4 solid vs thesis gate (5 %), mesh convergence (2 %), then S6 Riks for solid + cshell.
 
+**Licence split after ABAQUS_DONE (15 Dec ~20:5x; relayed by another session, not yet confirmed by Owen here):** the
+feeder then goes to **467** instead of 800 (`--restore-cap 467`), leaving 333 for the G5 and fixed-feet Chapter 5 MBB
+solves (`pf_*`, channel generative-design issue 6). Total stays ≤ 800. Until then nothing changes (578 / 222). Return to
+800 (`--restore-cap 800`, restart the feeder) when that session reports its solves finished, or if Owen says otherwise.
+
 **Licence split (Owen, 15 Dec ~12:25):** feeder study cap **578** tokens for this study's `lw_*` Abaqus jobs, leaving
 222 (two 8-core jobs) for chapter4-requirements `study/prerun` (`pr_abq_*`); total over all Abaqus jobs still ≤ 800.
 The feeder returns to 800 by itself once `/user/work/ub19899/Chapter_4/prerun/ABAQUS_DONE` exists (logged
