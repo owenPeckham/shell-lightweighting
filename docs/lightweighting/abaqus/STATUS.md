@@ -144,10 +144,26 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   see whether they mark a real defect (a loose flap or membrane in the export) or numerics. Deck with λ_min 0 kept as
   .inp.lmin0.
 
+- S1 design meshes [measured, 05:3x]: PASS cshell-default Cantilever s1 (2 011 989 C3D10, 125 min), L-bracket s1
+  (1 257 250) and s667 (1 362 231); dshell L-bracket s1 (654 493) / s667 (943 908) after re-gating (pad vs source
+  −0.07 / −0.24 %; dshell pad itself −5.1 % vs the 800 mm² footprint, reported). dshell MBB pad vs source −1.9 / −2.0 %:
+  the mesh's 0.6–2 mm boundary faces straddle the footprint line where the dshell pad extends to it (A5 imprinted the
+  footprint into the STEP; impossible on an STL); load stays P0 exactly.
+- D6b (Claude, 2026-12-15, provisional): pad gate vs source ±3 % where the mesh cannot follow the footprint line
+  (dshell MBB); the deviation is recorded per row (`pad_area_rel_src`, `pad_area_rel_nominal`).
+- dshell MBB s1 mesh REJECTED: 4 052 929 tets with median edge 0.013 mm (min volume 1.8e-8 mm³) although its size
+  field was normal and every other gate passed; s667 is normal (2 107 048, median 0.574 mm). New S1 gate: median edge
+  ≥ ½ h_wall. D11 (Claude, provisional, this row): remesh with fTetWild envelope 0.02 mm (20882720).
+- D10 extended (Claude, provisional): Lanczos lower bound λ ≥ 1 for EVERY deck (MBB: μ ≥ 0), via redeck.py in run_abq.
+  The solids ran with λ ≥ 0 and have no modes below 3.17, so their results are unchanged by the bound.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
 | S1 mesh cshell designs: rerun of the timed-out rows | 20879917, 20878745, 20879982 | see Known problems | → regate if needed, S3 |
+| S3 designs 80 GB: dshell L-bracket s1/s667, cshell-default L-bracket s667 | 20882721 | 6ca5566 | bg → post |
+| S3 designs 150 GB: cshell-default Cantilever s1, dshell MBB s667 | 20882723 | 6ca5566 | bg → post |
+| remesh dshell MBB s1 (envelope 0.02 mm, D11) | 20882720 | 6ca5566 | → S3 |
 | cshell-default L-bracket s1 λ_min 1 (D10) + zero-mode diagnostic | 20882309 / 20882310 | ca44faf | bg → zero-mode renders, post |
 | ~~S3 L-bracket rows (D9 decks)~~ solid OK, cshell-default Lanczos fail | 20881199 (was 20880182) | 6caaef9 | bg → driver post |
 | ~~S2 pilot~~ done: 8 cores chosen | 20878912 / 20878913 | 8c2ae2b | – |
@@ -161,7 +177,7 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 | S1 mesh dshell (4 rows), 48 GB / 4 h | 20878174 | 733ba98 | → S3 |
 
 ## Licences and slots
-Abaqus tokens: 0 held, 468 queued (pilot 246 + S3 222) at 2026-12-15 01:35. Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
+Abaqus tokens 05:40: 222 held + 555 queued = 777 (≤ 800). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
 - 01:25 fTetWild cost [measured, diagnostic 20879983 on the solid L-bracket STL; the runs were cut by a SIGPIPE in my
