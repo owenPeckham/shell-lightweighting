@@ -153,8 +153,8 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   (dshell MBB); the deviation is recorded per row (`pad_area_rel_src`, `pad_area_rel_nominal`).
 - dshell MBB s1 mesh REJECTED: 4 052 929 tets with median edge 0.013 mm (min volume 1.8e-8 mm³) although its size
   field was normal and every other gate passed; s667 is normal (2 107 048, median 0.574 mm). New S1 gate: median edge
-  ≥ ½ h_wall. D11 (Claude, provisional, this row): remesh with fTetWild envelope 0.02 mm (20882720).
-- D10 extended (Claude, provisional): Lanczos lower bound λ ≥ 1 for EVERY deck (MBB: μ ≥ 0), via redeck.py in run_abq.
+  ≥ ½ h_wall. D11 (Claude, APPROVED by Owen 2026-12-15 07:5x; this row): remesh with fTetWild envelope 0.02 mm (20882720).
+- D10 extended (Claude, APPROVED by Owen 2026-12-15 07:5x): Lanczos lower bound λ ≥ 1 for EVERY deck (MBB: μ ≥ 0), via redeck.py in run_abq.
   The solids ran with λ ≥ 0 and have no modes below 3.17, so their results are unchanged by the bound.
 
 - 07:45: cshell-default L-bracket s1 solved with the λ ≥ 1 bound (20882309, 7 602 s solver) → post chained to the
