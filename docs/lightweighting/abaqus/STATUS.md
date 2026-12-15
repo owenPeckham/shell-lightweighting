@@ -344,6 +344,10 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   modes fill the list: dshell s1 rerun, and s444. A finer mesh alone cannot fix this. Check the cshell Cantilever's
   1.57 / 1.97 the same way.
 
+- **S5 check on the solid Cantilever [measured, 23:51]:** c min 245.56 / max 140.21 N·mm vs chapter4 245.12 / 139.28
+  (+0.18 / +0.67 %); λ₁ 2.707 / 3.302 (req 3.175), all modes away from the holes (E_bc ≤ 0.07). The subspace solver also
+  returns reversed-load modes (5 of the 10 for min). cshell Cantilever s667 running since 23:28, s1 since 23:32.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
