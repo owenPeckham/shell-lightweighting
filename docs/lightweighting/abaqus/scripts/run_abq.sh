@@ -16,8 +16,8 @@ module purge >/dev/null 2>&1; module load apps/abaqus/2023-1
 export TMPDIR=/user/work/ub19899/tmp/$SLURM_JOB_ID; mkdir -p $TMPDIR; trap 'rm -rf $TMPDIR' EXIT
 echo "job $JOB on $(hostname) cpus $SLURM_CPUS_PER_TASK mem $SLURM_MEM_PER_NODE start $(date)"
 rm -f $JOB.lck ABQ_OK; T0=$(date +%s)
-# D9: Cantilever / L-bracket decks get the Buckle step first (no-op if already done; MBB keeps Static -> Buckle)
-python3 -c "import json,sys; sys.exit(0 if json.load(open('${JOB}_mesh.json'))['part'] != 'mbb' else 1)" && python3 $S/redeck.py $DIR $JOB
+# D9 (Cantilever / L-bracket Buckle first) and D10 (Lanczos lambda >= 1) applied to every deck before solving
+python3 $S/redeck.py $DIR $JOB   # D9 + D10, every part
 abaqus job=$JOB input=$JOB.inp cpus=$SLURM_CPUS_PER_TASK mp_mode=threads scratch=$TMPDIR \
   memory="$((SLURM_MEM_PER_NODE*85/100))mb" interactive ask_delete=OFF > $JOB.solve.log 2>&1
 echo "solver exit $? wall $(( $(date +%s)-T0 )) s $(date)"; tail -3 $JOB.sta 2>/dev/null; grep -c "\*\*\*ERROR" $JOB.dat 2>/dev/null

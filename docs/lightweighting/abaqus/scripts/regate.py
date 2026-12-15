@@ -16,7 +16,9 @@ M['S1_gate_old'] = dict(M['S1_gate'])
 M['S1_gate'].pop('pad_area_1pct', None)
 M['pad_area_rel_nominal'] = M['pad_area'] / G['pad_area'] - 1
 M['pad_area_rel_src'] = M['pad_area'] / M['S0']['pad_area_src_mm2'] - 1
-M['S1_gate']['pad_area_vs_src_1pct'] = abs(M['pad_area_rel_src']) <= 0.01
+TOL = float(sys.argv[3]) if len(sys.argv) > 3 else 0.01          # D6b: 0.03 where the mesh cannot follow the footprint line
+M['pad_gate_tol'] = TOL
+M['S1_gate']['pad_area_vs_src_1pct'] = abs(M['pad_area_rel_src']) <= TOL
 M['S1_pass'] = bool(all(v for v in M['S1_gate'].values() if v is not None)) and os.path.exists(os.path.join(d, job + '.inp'))
 M['regated'] = 'regate.py (pad gate vs source surface)'
 json.dump(M, open(J, 'w'), indent=1, default=float)

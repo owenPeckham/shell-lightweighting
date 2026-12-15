@@ -273,6 +273,8 @@ def main():
                 volume_vs_ref=(abs(info['linear']['volume_rel_err_vs_ref']) <= 0.005) if s0.get('volume_ref_mm3') else None,
                 no_inverted=info['minJ_ratio'] > 0, min_dihedral=info['linear']['min_dihedral_deg'] >= 0.25,
                 slivers=info['linear']['frac_dihedral_lt5'] <= 1e-3)
+    # mesh-size sanity (dshell MBB s1 had 4 M tets with median edge 0.013 mm, all other gates passing)
+    gate['median_edge_ge_half_hwall'] = info['linear']['edge_mm']['p50'] >= 0.5 * a.hwall * a.scale
     info['S1_gate'] = gate
     # ------------------------------------------------------------------------------------------------ sets + deck (A5)
     conn = conn                                                  # 0-based into X, Abaqus C3D10 order
