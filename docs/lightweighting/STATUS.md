@@ -3,6 +3,17 @@
 **Updated:** 2026-12-14 · **Plan:** `docs/lightweighting/PLAN.md` (approved, Owen 2026-12-14) · **Branch:** `study/lightweight-requirements` · **Machine:** Isambard-AI (login41), `check_env.sh` OK
 **State:** closed (2026-12-14), awaiting Owen's review
 
+## Morning summary (2026-12-15, ~01:50 UTC)
+
+- **Merged to main:** PR #4 (P-based lightweighting, merged 01:42) and then PR #6 (this study, merged 01:43; main @ 628830f). This branch is kept because the BluePebble brief branches from it; it equals main plus this summary.
+- **Final tests on the merged head:** cshell CPU (9418771) and GPU (9418772) pass; dshell 33 passed (9418773); test_lightweight 4/4 after updating the solid-mode check to the energy tag (9421683).
+- **Report** `docs/cshell/reports/lightweight_requirements.html` rebuilt (78/78 part-runs; superseded runs deleted). Remaining flags are documented: the old `governing` label in cshell summaries, and the L-bracket dshell λ1/λ* falling from 1.41 to 1.10 between grids (still accepted).
+- **Watertight dshell export** done and verified (L-bracket 2 shells, MBB 3 shells, every edge used twice, mass −0.07 %); record in `docs/lightweighting/watertight_export.md`. Alpha-wrap was rejected because it fills sealed voids.
+- **Mode tag v2** (cross-section distortion, D_crit 0.3): all cshell finals global; dshell L-bracket modes 1–2 local (sensitive to the joint fit, open question 1 below). Only the 12 report runs were re-tagged; the others keep the v1 tag, labelled in their modes.json.
+- **Abaqus bundle** (`/projects/.../shell-lightweighting/abaqus_bundle`, MANIFEST.sha256) includes the dshell designs. The laptop transfer to BluePebble watches for them (branches study/abaqus-transfer-log and study/abaqus-reanalysis exist on origin).
+- **Cleaned up (Owen's OK):** 8 worktrees, 9 merged branches (local and remote), superseded run dirs (~8 GB).
+- **Decisions for Owen:** (1) mode-tag joint fit (per region, as implemented, or per skeleton slice); (2) `governing` label: fixed for new runs; back-fill the old summaries?
+
 ## Next (resume here)
 0. After dshell array 9385748: rerun `source cshell/cluster/env.sh; R=/projects/b6bl/owenpeckham.b6bl/home_data/shell-lightweighting; python docs/lightweighting/region_map/region_map.py --cshell-root $R/runs_cshell/LWR --dshell-root $R/runs_dshell/LWR/default --fallback-dshell examples/dshell/runs --out docs/lightweighting/region_map` (17 s).
 1. dshell agent (P0, P1, P3, + §11 A1/A3-keys/A4) on `study/lwr-dshell` (worktree `/projects/b6bl/owenpeckham.b6bl/home_data/worktrees/shell-lightweighting-dshell`); hand-over `docs/lightweighting/dshell_HANDOVER.md` there.

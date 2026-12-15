@@ -7,7 +7,7 @@ stronger. Three optimisers, from simplest to most general:
 | --- | --- | --- | --- | --- |
 | **ushell** (uniform shell) | `ushell/` (Fusion 360 add-in) | one wall thickness | `README.md` (install) | `ushell/logs/` (example log) |
 | **dshell** (discrete regions; was `vshell`) | `dshell/` | which regions are hollow + their wall | `dshell/README.md` | `examples/dshell/runs/<part>/` |
-| **cshell** (continuous) | `cshell/` | per-vertex wall thickness and offset fields | `cshell/README.md`, `docs/cshell/` | `examples/cshell/runs/<part>/`; escape holes + floors 1.00: `examples/cshell/runs_escape_floor1/<part>/` |
+| **cshell** (continuous) | `cshell/` | per-vertex wall thickness and offset fields | `cshell/README.md`, `docs/cshell/` | `examples/cshell/runs/<part>/`; escape holes + floors 1.00: `examples/cshell/runs_escape_floor1/<part>/`; lightweighting study: [`docs/cshell/reports/lightweight_study.html`](docs/cshell/reports/lightweight_study.html) |
 
 Renamed 2026-10-31: `vshell` → `dshell`, `continuous/` → `docs/cshell/`, `shell_lightweighting/` → `ushell/`,
 `examples/step/` → `examples/parts/`, `examples/runs/` → `examples/dshell/runs/`. Older documents keep the old
@@ -54,7 +54,8 @@ names in their text.
 
 | Report | Topic |
 | --- | --- |
-| [`lightweight_requirements.html`](docs/cshell/reports/lightweight_requirements.html) | Lightweighting at the thesis requirements (c ≤ c*, λ1 ≥ λ*): solid vs uniform shell vs dshell vs cshell on the three parts, sensitivities, ablations, modes, 3D views. Built by `docs/lightweighting/scripts/build_report.py` (rebuild: `sbatch docs/lightweighting/scripts/report_job.sh`); code on branch `study/lightweight-requirements`, not yet on main |
+| [`lightweight_requirements.html`](docs/cshell/reports/lightweight_requirements.html) | Lightweighting at the thesis requirements (c ≤ c*, λ1 ≥ λ*): solid vs uniform shell vs dshell vs cshell on the three parts, sensitivities, ablations, modes, 3D views. Built by `docs/lightweighting/scripts/build_report.py` (rebuild: `sbatch docs/lightweighting/scripts/report_job.sh`); code on branch `study/lightweight-requirements`, on main |
+| [`lightweight_study.html`](docs/cshell/reports/lightweight_study.html) | Earlier cshell lightweighting study (P-based, PR #4, now merged): K/K0, P/P0 ≥ 1; savings 2.4–14.9 % on the three parts, 30–50 % on stocky demo parts |
 
 ## How to run
 
@@ -85,6 +86,7 @@ names in their text.
 | `OPEN_QUESTIONS.md` | Questions and decisions |
 | `PROMPT_*.md`, `README.md` | Session prompts and the hand-over pack description |
 | `plans/` | Agreed plans per work package (`PLAN_*.md`, incl. this restructure) |
+| `reports/` | Self-contained HTML study reports: [`lightweight_study.html`](reports/lightweight_study.html) (cshell as a lightweighter: min mass s.t. K/K0, P/P0 ≥ 1; code on draft PR #4, branch `worktree-cshell-lightweight`) |
 | `research/` | Studies behind the decisions (scripts, job logs, `REPORT.md` per study) |
 | `reference/` | Owen's FE stack used by cshell (`analysis.py`, `gpu_analysis.py`), `baseline_optimiser.py`, manuscript `main.pdf`, exports of the vshell theory doc and the feasibility study |
 | `environment.yml` | cshell conda environment (aarch64) |
