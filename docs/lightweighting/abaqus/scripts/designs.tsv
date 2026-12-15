@@ -31,3 +31,9 @@ dshell-rw2_default_lbracket_s1 lbracket /user/work/ub19899/shell-lightweighting/
 dshell-rw2_default_lbracket_s667 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/L-bracket/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/L-bracket/summary.json final
 dshell-rw2_default_mbb_s1 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/MBB/final_design.stl 1 /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/MBB/summary.json final
 dshell-rw2_default_mbb_s667 mbb /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/MBB/final_design.stl 0.667 /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/MBB/summary.json final
+solidstl_cantilever_s1_riksA cantilever solidstl_cantilever_s1 1 - riks
+solidstl_cantilever_s1_riksB cantilever solidstl_cantilever_s1 1 - riks
+solidstl_cantilever_s1_riksC cantilever solidstl_cantilever_s1 1 - riks
+solidstl_lbracket_s1_riksA lbracket solidstl_lbracket_s1 1 - riks
+solidstl_lbracket_s1_riksB lbracket solidstl_lbracket_s1 1 - riks
+solidstl_lbracket_s1_riksC lbracket solidstl_lbracket_s1 1 - riks

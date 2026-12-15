@@ -37,4 +37,4 @@ case $ST in
 esac
 }
 JID=$(submit)
-RC=$?; echo "$JID"; [ -n "$JID" ] && [ $RC = 0 ] && cut -d' ' -f1 $L | while read t; do echo "$JID" > $B/runs/$t/${ST}_QUEUED; done
+RC=$?; echo "$JID"; [ -n "$JID" ] && [ $RC = 0 ] && cut -d' ' -f1 $L | while read t; do mkdir -p $B/runs/$t; echo "$JID" > $B/runs/$t/${ST}_QUEUED; done
