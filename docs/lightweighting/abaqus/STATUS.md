@@ -5,6 +5,11 @@ Plan: `BRIEF_bluepebble_abaqus.md` (approved, Owen 2026-12-14). Branch `study/ab
 Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WORK/shell-lightweighting/abaqus/`
 (`designs/`, `runs/<tag>/`, `code/<sha>/` job snapshots, `lists/`, `venv/`). Logs `~/shell-lightweighting/logs/`.
 
+## ETAs (given to Owen 2026-12-15 08:01Z; linear measured, Riks estimated)
+S4 L-brackets ~09:00–10:30; Cantilever/dshell MBB fine ~11:00–15:00; cshell-default MBB (critical path, meshing)
+~14:00–19:00 → S4 complete ~19:00. S6 Riks solids ~14:00–18:00; designs ~16 Dec morning. dfamon S0–S4 ~this evening.
+S5 bounds ~16 Dec midday (deck writer to do). Report draft ~20:00, final ~16 Dec afternoon.
+
 ## Next (resume here)
 1. S1 mesh arrays 20878267 (solids), 20878096 (cshell designs), 20878174 (dshell) → check `runs/*/…_mesh.json` (S0/S1 gates), then S2 pilot (solid L-bracket +
    MBB, 8 and 12 cores) → size S3.
