@@ -133,7 +133,7 @@ def main():
                 break
             riks = '_riks' in r['tag']
             mn = mesh_nodes(r['tag']) / 1e6
-            mem = int(min(180, max(32, math.ceil(1.3 * (10 + 25 * mn) * (1.25 if riks else 1.0)))))
+            mem = int(min(96 if riks else 64, max(32, math.ceil(1.3 * (10 + 25 * mn) * (1.25 if riks else 1.0)))))   # out-of-core above (min memory 2-6 GB measured)
             tim = '24:00:00' if riks else '%02d:00:00' % min(23, max(2, math.ceil(1.5 + 2.0 * mn)))
             res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1'))
             log('submit %s (%.2f M nodes, %d GB, %s, held %d pending %d): %s' % (r['tag'], mn, mem, tim, held, pend, res[-120:]))

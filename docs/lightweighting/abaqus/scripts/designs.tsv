@@ -37,3 +37,9 @@ solidstl_cantilever_s1_riksC cantilever solidstl_cantilever_s1 1 - riks
 solidstl_lbracket_s1_riksA lbracket solidstl_lbracket_s1 1 - riks
 solidstl_lbracket_s1_riksB lbracket solidstl_lbracket_s1 1 - riks
 solidstl_lbracket_s1_riksC lbracket solidstl_lbracket_s1 1 - riks
+solidstl_mbb_s1_riksA mbb solidstl_mbb_s1 1 - riks
+solidstl_mbb_s1_riksB mbb solidstl_mbb_s1 1 - riks
+solidstl_mbb_s1_riksC mbb solidstl_mbb_s1 1 - riks
+cshell-uniformwall2_lbracket_s1_riksA lbracket cshell-uniformwall2_lbracket_s1 1 - riks
+cshell-uniformwall2_lbracket_s1_riksB lbracket cshell-uniformwall2_lbracket_s1 1 - riks
+cshell-uniformwall2_lbracket_s1_riksC lbracket cshell-uniformwall2_lbracket_s1 1 - riks
