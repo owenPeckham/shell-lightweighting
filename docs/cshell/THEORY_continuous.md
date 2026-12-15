@@ -452,7 +452,7 @@ The eigen-analysis captures, in one model:
 - frame sway modes, which vshell could not see;
 - **local shell modes of thin walls** (F3), provided the wall is resolved. 0.4 mm is the minimum and 0.2 mm is preferred. Check the convergence of λ_b with h_e on the benchmark tubes (§11).
 
-Optionally, classify each retained mode as global or local. A local mode puts more than 50 % of its modal strain energy in elements within 3 t_min of a void wall and has short-wavelength cross-sectional distortion. Local modes can get the NASA SP-8007 knock-down, γ = 1 − 0.901(1 − e^{−√(r/t)/16}), and global modes κ_b = 1. Ship the uniform κ_b first.
+Optionally, classify each retained mode as global or local. A local mode puts more than 50 % of its modal strain energy in elements within 3 t_min of a void wall and has short-wavelength cross-sectional distortion. *(As built, report tag: the distortion part alone, measured as the share D of the mode not explained by rigid motion of each strut cross-section, local iff D > 0.3; §9 item 8.)* Local modes can get the NASA SP-8007 knock-down, γ = 1 − 0.901(1 − e^{−√(r/t)/16}), and global modes κ_b = 1. Ship the uniform κ_b first.
 
 **(d) Capacity.**
 
@@ -835,8 +835,17 @@ Pages:
    as report page `buckling_modes` (after capacity; `plots/06b_buckling_modes.png`) from `modes.npz` / `modes.json`
    (`cshell/modes.py`, `python -m cshell modes <run_dir>`): the final phase's model on the optimisation grid, as in
    `optimise.evaluate`, with eig_tol ≤ 10⁻⁴; surface points of the material deformed by φ_j and coloured by |φ_j|.
-   Tag: U_e = ½ φ_eᵀK_eφ_e; E_v = share of ΣU_e within 3·t_min of an interior void (ρ0 − ρ > 0.5), V_v = ρ-weighted
-   material share there; local iff E_v > 0.5 and E_v ≥ 1.5·V_v, else global; BC if > 50 % lies within exclude_bc_mm of a clamped node.*
+   Tag (rule `modetag/1`, Owen 2026-12-14; `dshell/modetag.py`, shared with dshell): the cross-section distortion of
+   §4.4(c). Elements map to the dshell segmentation of the same part (nearest segmentation cell; `--seg` or
+   `$CSHELL_MODETAG_SEG`); a rigid motion a + θ × (x − x̄) is fitted (ρ-weighted least squares) to the element-mean φ in
+   each strut cross-section (one element thick, along the skeleton) and in each joint and mount; D_R = share of region
+   R's ρ-weighted Σ|φ|² not explained by it; D = Σ_R e_R D_R, e_R = R's share of ΣU_e, U_e = ½ φ_eᵀK_eφ_e. local iff
+   D > 0.3, else global (calibration in `tests/dshell/test_modetag.py`: Euler column and slender tube D = 0.000, short
+   tube wall buckling D ≥ 0.54); BC if > 50 % lies within exclude_bc_mm of a clamped node. E_v (share of ΣU_e within
+   3·t_min of an interior void, ρ0 − ρ > 0.5) and V_v (ρ-weighted material share there) are still reported; the former
+   tag (local iff E_v > 0.5 and E_v ≥ 1.5·V_v; `tag_energy`) is used, with a warning, when no segmentation is given. The
+   energy location cannot separate a strut bow from wall buckling in a thin-walled strut, where all material is near
+   the void.*
 9. **Optimality diagnostic.** W̄ on the free surfaces against Λ/2 (§5.3): a scatter and a surface map.
 10. **Capacity and decision robustness.** λ_s, λ_b and soft-min per load case. Decision re-scored over κ_b ∈ {0.6, 0.7, 0.85, 1.0} and σ_f ∈ {−20 %, …, +20 %}, which needs no new FE because λ_b ∝ κ_b and λ_s ∝ σ_f. Also written to `sensitivity.csv`.
 11. **Resolution check.** J and the ratios at every resolution of §5.4 (grid shift, coarser, and finer if run).
