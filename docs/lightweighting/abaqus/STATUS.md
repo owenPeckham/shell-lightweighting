@@ -329,6 +329,11 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   stays in-core (180 GB / 7 h, estimate 10:38, 16 Dec). An in-core Buckle solve at 1.47 M nodes took 70 min.
 - All five D19 reruns solved 23:03; dshell L-bracket s444 released and queued (20897337).
 
+- **D19 complete** [measured]: uniform L-bracket s1 λ₁ 16.820 at shift 0.99, same as before (16.82). So neither non-converged
+  L-bracket is explained by the shift: uniform −18 % (16.82 → 13.74), dshell +48 % (7.01 → 10.37), both at shift 0.99.
+  2 % rule re-applied: cshell L-bracket and all solids pass; uniform and dshell fail. dshell third level approved and
+  queued; **uniform third level (s444) proposed to Owen, not started.** Riks for both waits.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
