@@ -89,11 +89,24 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   the same STEP; its volume is the tools' `mass.solid_g`), `solid` (STEP via gmsh) kept as a cross-check and fallback.
   Brief §2 allows either ("Solid *.step, or the tools' original STL").
 
+- S3 first attempt [measured, 20880182]: solidstl_lbracket_s1 solved cleanly (412 s solver, 14 GB, 8 cores);
+  cshell-default_lbracket_s1: Static OK, Lanczos Buckle (μ ≥ −1 after Static) FAILED after 54 min with "number of
+  eigenvalues found in the interval is different from the number expected" (Sturm count). My ABQ_OK marker was set
+  anyway (extraction read the partial ODB): fixed, ABQ_OK now requires "COMPLETED SUCCESSFULLY"; its post (20881196,
+  mine) cancelled before running.
+- D9 (Claude, 2026-12-15, provisional): Cantilever and L-bracket decks put the Buckle step FIRST, from the unloaded base
+  state, min eigenvalue 0 (λ = eigenvalue) — the brief's S3 wording and chapter4's positive-only `reqpos` Lanczos for
+  the L-bracket. No contact, so λ equals the Static-then-Buckle value. MBB keeps Static → Buckle (closed floor contact
+  in the buckle step, D2). `redeck.py` rewrites existing decks (mesh unchanged, original kept as .inp.static_first);
+  run_abq.sh applies it before every non-MBB solve; post reads lambda_offset. Both L-bracket S3 rows rerun (20881199),
+  solid included, so solid and designs use identical decks.
+- Pilot 8-core (20878913) started 01:34 on the Static-first deck (before D9): kept for the 8-core Static timing only.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
 | S1 mesh cshell designs: rerun of the timed-out rows | 20879917, 20878745, 20879982 | see Known problems | → regate if needed, S3 |
-| S3 first rows: solidstl_lbracket_s1, cshell-default_lbracket_s1, 8 cores, 40 GB / 2 h, 222 tokens | 20880182 | 6caaef9 | bg → driver post |
+| S3 L-bracket rows (D9 decks), 8 cores, 40 GB / 2.5 h | 20881199 (was 20880182) | 6caaef9 | bg → driver post |
 | S2 pilot: uniform L-bracket s1, 12 cores (= its S3 run) / 8 cores (copy pilotc8-…), 64 GB / 2 h, 246 tokens | 20878912 / 20878913 | 8c2ae2b | bg watcher → pick cores, size S3 |
 | S1 mesh solids (12 rows), 24 GB / 2 h | 20878267 | ddbf805 | watch_array → S1 gate, S2 pilot |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
