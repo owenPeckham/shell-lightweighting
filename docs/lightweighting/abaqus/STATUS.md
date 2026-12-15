@@ -20,6 +20,14 @@ S5 bounds ~16 Dec midday (deck writer to do). Report draft ~20:00, final ~16 Dec
    progress). S0 20878173 + S1 20878174 (dshell-rw2_default L-bracket/MBB, 2 scales) → S3–S6 with the rest.
 4. S4 solid vs thesis gate (5 %), mesh convergence (2 %), then S6 Riks for solid + cshell.
 
+**Licence split (Owen, 15 Dec ~12:25):** feeder study cap **578** tokens for this study's `lw_*` Abaqus jobs, leaving
+222 (two 8-core jobs) for chapter4-requirements `study/prerun` (`pr_abq_*`); total over all Abaqus jobs still ≤ 800.
+The feeder returns to 800 by itself once `/user/work/ub19899/Chapter_4/prerun/ABAQUS_DONE` exists (logged
+"restore: …"). abq_tokens.sh now prints all-held, all-pending, study-held, study-pending. To make room at once, the
+just-started cshell L-bracket Riks A (20885956, 3 min in) was cancelled and its attempt counter reset (the feeder
+resubmits it within the budget); 666 held → 134 free now, 222 once one more of this study's jobs ends.
+Slurm: Claude-wide cap raised to 64 for a while (Owen); the feeder keeps its own 48-slot limit (counts all jobs).
+
 **Unattended running (Owen 08:05: make the feeder a self-resubmitting Slurm job).** `scripts/feeder_job.sh` runs
 `feeder.py` as Slurm job `lw_feeder` (1 core, 2 GB, 3 days; resubmits itself one hour before the limit; a second copy
 exits at once). Every 5 min it: re-gates meshes that failed only the old pad rule; writes Riks decks (lw_riks.py) for
