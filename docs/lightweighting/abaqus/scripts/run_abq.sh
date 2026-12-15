@@ -17,11 +17,16 @@ export TMPDIR=/user/work/ub19899/tmp/$SLURM_JOB_ID; mkdir -p $TMPDIR; trap 'rm -
 echo "job $JOB on $(hostname) cpus $SLURM_CPUS_PER_TASK mem $SLURM_MEM_PER_NODE start $(date)"
 rm -f $JOB.lck ABQ_OK; T0=$(date +%s)
 # D9 (Cantilever / L-bracket Buckle first) and D10 (Lanczos lambda >= 1) applied to every deck before solving
-python3 $S/redeck.py $DIR $JOB   # D9 + D10, every part
+RIKS=0; grep -q "^\*Static, riks" $JOB.inp && RIKS=1
+[ $RIKS = 0 ] && python3 $S/redeck.py $DIR $JOB   # D9 + D10, every linear deck
 abaqus job=$JOB input=$JOB.inp cpus=$SLURM_CPUS_PER_TASK mp_mode=threads scratch=$TMPDIR \
   memory="$((SLURM_MEM_PER_NODE*85/100))mb" interactive ask_delete=OFF > $JOB.solve.log 2>&1
 echo "solver exit $? wall $(( $(date +%s)-T0 )) s $(date)"; tail -3 $JOB.sta 2>/dev/null; grep -c "\*\*\*ERROR" $JOB.dat 2>/dev/null
 grep "WALLCLOCK\|MEMORY PEAK\|THE ANALYSIS HAS\|MINIMUM MEMORY" $JOB.msg $JOB.dat $JOB.sta 2>/dev/null | tail -4
 abaqus python $V/vendor/extract_v2.py $JOB > $JOB.extract.log 2>&1; tail -2 $JOB.extract.log | cut -c1-300
-abaqus python $V/vendor/export_field.py $JOB.odb ${JOB}_field.npz Static > $JOB.field.log 2>&1; tail -2 $JOB.field.log | cut -c1-300
+[ $RIKS = 0 ] && { abaqus python $V/vendor/export_field.py $JOB.odb ${JOB}_field.npz Static > $JOB.field.log 2>&1; tail -2 $JOB.field.log | cut -c1-300; }
+if [ $RIKS = 1 ]; then  # Riks: a run that stops at its increment limit still gives a load path; riks_post judges it
+  [ -s ${JOB}_res.npz ] && [ $(grep -cE "^ +1 +[0-9]+ +1 " $JOB.sta) -ge 3 ] && touch ABQ_OK && echo "ABQ_OK (riks) $(tail -1 $JOB.sta)"
+else
 grep -q "COMPLETED SUCCESSFULLY" $JOB.sta && ls -la ${JOB}_res.npz ${JOB}_field.npz && touch ABQ_OK && echo "ABQ_OK $(date) wall $(( $(date +%s)-T0 )) s"
+fi

@@ -1,0 +1,153 @@
+"""feeder.py -- keep the Abaqus licence cap full until the work list is done (login node, light: squeue + file checks).
+
+Every --interval s:
+  1. re-gate meshes that finished but failed only the old nominal-pad rule (regate.py; dshell rows at 3 %, D6b);
+  2. create S6 Riks decks (lw_riks.py, tables A, B, C) for linear rows whose post is done, appending them to designs.tsv;
+  3. while free tokens (800 - held - pending, abq_tokens.sh) >= one 8-core job (111) and slots allow: submit the next
+     ready row (MESH_OK, no ABQ_OK, not queued) in priority order (brief §4): linear S3 rows, then Riks of the solids,
+     cshell designs, dshell; memory from the mesh: 1.3 (10 + 25 GB per million nodes), x1.25 for Riks, 32..180 GB;
+  4. submit post jobs for rows with ABQ_OK and no POST_OK (driver.sh post).
+Stops when the STOP file exists or nothing is left to do or in flight. Log: $WORK/shell-lightweighting/abaqus/feeder.log.
+"""
+import argparse, glob, json, math, os, re, subprocess, time
+
+S = os.path.dirname(os.path.abspath(__file__))
+B = '/user/work/ub19899/shell-lightweighting/abaqus'
+RUNS = os.path.join(B, 'runs')
+TOK8 = 111
+LOG = os.path.join(B, 'feeder.log')
+PY = os.path.join(B, 'venv', 'bin', 'python')
+
+
+def log(msg):
+    line = '%s %s' % (time.strftime('%Y-%m-%dT%H:%M:%S'), msg)
+    print(line, flush=True)
+    open(LOG, 'a').write(line + '\n')
+
+
+def sh(cmd, env=None):
+    e = dict(os.environ); e.update(env or {})
+    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, env=e, cwd=os.path.dirname(os.path.dirname(os.path.dirname(S))))
+    return r.stdout.strip() + ((' ERR ' + r.stderr.strip()[-300:]) if r.returncode else '')
+
+
+def rows():
+    out = []
+    for ln in open(os.path.join(S, 'designs.tsv')):
+        if ln.startswith('#') or not ln.strip():
+            continue
+        t = ln.split()
+        out.append(dict(tag=t[0], part=t[1], src=t[2], scale=t[3], summary=t[4] if len(t) > 4 else '-'))
+    return out
+
+
+def has(tag, f):
+    return os.path.exists(os.path.join(RUNS, tag, f))
+
+
+def queued(tag, st):
+    f = os.path.join(RUNS, tag, st + '_QUEUED')
+    if not os.path.exists(f):
+        return False
+    jid = open(f).read().strip()
+    return bool(jid) and bool(subprocess.run('squeue -h -j %s' % jid, shell=True, capture_output=True, text=True).stdout.strip())
+
+
+def tokens():
+    r, p = sh(os.path.join(S, 'abq_tokens.sh')).split()[:2]
+    return int(r), int(p)
+
+
+def slots():
+    return int(sh("squeue -u $USER -h -r -t PD,R | wc -l") or 0)
+
+
+def mesh_nodes(tag):
+    try:
+        return json.load(open(os.path.join(RUNS, tag, tag + '_mesh.json')))['n_nodes']
+    except Exception:   # noqa: BLE001
+        return 1.5e6
+
+
+def priority(tag):
+    riks = '_riks' in tag
+    solid = tag.startswith('solid')
+    tool = 0 if solid else (1 if tag.startswith('cshell') else 2)
+    table = tag[-1] if riks else ''
+    return (1 if riks else 0, ' ABC'.index(table) if riks else 0, tool, tag)
+
+
+def regate_pending():
+    for d in glob.glob(os.path.join(RUNS, '*')):
+        tag = os.path.basename(d)
+        if os.path.exists(os.path.join(d, 'MESH_OK')) or any(os.path.exists(os.path.join(d, x)) for x in os.listdir(d) if x.startswith('MESH_REJECTED')):
+            continue
+        ml = os.path.join(d, 'mesh.log')
+        if not os.path.exists(ml) or 'DONE {' not in open(ml).read():
+            continue
+        j = json.load(open(os.path.join(d, tag + '_mesh.json')))
+        fails = [k for k, v in j.get('S1_gate', {}).items() if v is False]
+        if fails and set(fails) <= {'pad_area_1pct', 'pad_area_vs_src_1pct'} and os.path.exists(os.path.join(d, tag + '.inp')):
+            tol = '0.03' if tag.startswith('dshell') else '0.01'
+            log('regate %s: %s' % (tag, sh('PYTHONPATH=%s %s %s %s %s %s' % (os.path.join(S, 'vendor_ch4', 'a5'), PY, os.path.join(S, 'regate.py'), d, tag, tol))[-200:]))
+
+
+def make_riks(riks_bases):
+    have = {r['tag'] for r in rows()}
+    added = []
+    for base in riks_bases:
+        if not has(base, 'POST_OK'):
+            continue
+        for T in 'ABC':
+            tag = '%s_riks%s' % (base, T)
+            if tag in have:
+                continue
+            res = sh('%s %s %s %s --table %s' % (PY, os.path.join(S, 'lw_riks.py'), RUNS, base, T))
+            if 'ERR' in res:
+                log('riks deck %s FAILED: %s' % (tag, res[-200:])); continue
+            part = json.load(open(os.path.join(RUNS, base, base + '_mesh.json')))['part']
+            sc = re.search(r'_s(\d+)$', base).group(1)
+            open(os.path.join(S, 'designs.tsv'), 'a').write('%s %s %s %s - riks\n' % (tag, part, base, '1' if sc == '1' else '0.' + sc))
+            added.append(tag); log('riks deck %s: %s' % (tag, res))
+    return added
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--interval', type=int, default=300); ap.add_argument('--cap', type=int, default=800)
+    ap.add_argument('--slots', type=int, default=48)
+    ap.add_argument('--riks-bases', default='solidstl_cantilever_s1,solidstl_lbracket_s1,solidstl_mbb_s1,'
+                    'cshell-default_cantilever_s1,cshell-default_lbracket_s1,cshell-default_mbb_s1,cshell-uniformwall2_lbracket_s1,'
+                    'dshell-rw2_default_lbracket_s1,dshell-rw2_default_mbb_s1')
+    a = ap.parse_args()
+    log('feeder start (cap %d tokens, %d slots)' % (a.cap, a.slots))
+    while not os.path.exists(os.path.join(B, 'STOP')):
+        regate_pending()
+        make_riks(a.riks_bases.split(','))
+        R = rows()
+        ready = [r for r in R if has(r['tag'], 'MESH_OK') and not has(r['tag'], 'ABQ_OK') and not queued(r['tag'], 'abq')]
+        ready.sort(key=lambda r: priority(r['tag']))
+        for r in ready:
+            held, pend = tokens()
+            if a.cap - held - pend < TOK8 or slots() >= a.slots:
+                break
+            riks = '_riks' in r['tag']
+            mn = mesh_nodes(r['tag']) / 1e6
+            mem = int(min(180, max(32, math.ceil(1.3 * (10 + 25 * mn) * (1.25 if riks else 1.0)))))
+            tim = '24:00:00' if riks else '%02d:00:00' % min(23, max(2, math.ceil(1.5 + 2.0 * mn)))
+            res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1'))
+            log('submit %s (%.2f M nodes, %d GB, %s, held %d pending %d): %s' % (r['tag'], mn, mem, tim, held, pend, res[-120:]))
+            time.sleep(3)
+        post = [r for r in R if has(r['tag'], 'ABQ_OK') and not has(r['tag'], 'POST_OK') and not queued(r['tag'], 'post')]
+        if post:
+            log('post %s: %s' % ([r['tag'] for r in post], sh('%s post' % os.path.join(S, 'driver.sh'))[-120:]))
+        todo = [r for r in rows() if not has(r['tag'], 'POST_OK') and has(r['tag'], 'MESH_OK')]
+        mine = sh("squeue -u $USER -h -o %j | grep -c '^lw_'")
+        if not todo and mine in ('0', ''):
+            log('nothing left: feeder stops'); break
+        time.sleep(a.interval)
+    log('feeder end')
+
+
+if __name__ == '__main__':
+    main()

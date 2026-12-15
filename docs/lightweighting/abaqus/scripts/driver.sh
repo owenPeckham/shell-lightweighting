@@ -6,7 +6,7 @@
 set -u
 S=$(dirname $(readlink -f $0)); B=/user/work/ub19899/shell-lightweighting/abaqus; T=$S/designs.tsv
 ST=$1; CPUS=${2:-8}; CAP=${CAP:-800}; ONLY=${ONLY:-.}
-SHA=$(git -C $S rev-parse --short HEAD); [ -n "$(git -C $S status --porcelain -- .)" ] && { echo "uncommitted changes in scripts: commit first"; exit 2; }
+SHA=$(git -C $S rev-parse --short HEAD); [ -n "$(git -C $S status --porcelain -- . ':!designs.tsv')" ] && { echo "uncommitted changes in scripts: commit first"; exit 2; }
 CODE=$B/code/$SHA; [ -d $CODE ] || { mkdir -p $CODE; git -C $S archive HEAD . | tar -x -C $CODE; }
 mark() { case $1 in s0) echo S0_OK;; mesh) echo MESH_OK;; abq) echo ABQ_OK;; post) echo POST_OK;; esac; }
 prev() { case $1 in s0) echo "";; mesh) echo "";; abq) echo MESH_OK;; post) echo ABQ_OK;; esac; }

@@ -13,6 +13,9 @@ LIST=$1; S=${LW_CODE:?set LW_CODE to the code snapshot (driver.sh does)}; B=/use
 read TAG PART SRC SCALE SUMMARY REF <<< "$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST)"
 D=$B/runs/$TAG; PY=/user/work/ub19899/Chapter_4/requirements/a5/env/bin/python; export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 echo "post $TAG on $(hostname) $(date)"; rm -f $D/POST_OK
+if [[ $TAG == *_riks? ]]; then
+  $B/venv/bin/python -u $S/riks_post.py $D $TAG > $D/post.log 2>&1 && touch $D/POST_OK; tail -1 $D/post.log | cut -c1-400; exit 0
+fi
 LOFF=$($PY -c "import json;print(json.load(open(\"$D/${TAG}_mesh.json\")).get(\"lambda_offset\",1.0))"); $PY -u $S/vendor_ch4/a5/a5_post.py $D $TAG --part $PART --tag $TAG --source "$SRC" --lambda-offset $LOFF > $D/post.log 2>&1; RC=$?
 tail -2 $D/post.log | cut -c1-600
 if [ -e $S/lw_post.py ]; then $B/venv/bin/python -u $S/lw_post.py $D $TAG --part $PART >> $D/post.log 2>&1; RC2=$?; else RC2=0; fi
