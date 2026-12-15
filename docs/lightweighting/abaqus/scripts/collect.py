@@ -26,6 +26,21 @@ def tool_ratios():
     return out
 
 
+def initial_shift(d, tag):
+    """(first 'INITIAL SHIFT VALUE' of <tag>.msg or None, eigensolver of the deck's Buckle step)"""
+    sh = None; p = os.path.join(d, tag + '.msg')
+    if os.path.exists(p):
+        m = re.search(r'INITIAL SHIFT VALUE\s+(\S+)', open(p, errors='replace').read())
+        sh = float(m.group(1)) if m else None
+    solver = 'lanczos'
+    try:
+        if json.load(open(os.path.join(d, tag + '_mesh.json'))).get('diagnostic_interval', '').startswith('subspace'):
+            solver = 'subspace'
+    except (OSError, AttributeError):
+        pass
+    return sh, solver
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--runs', default='/user/work/ub19899/shell-lightweighting/abaqus/runs')
@@ -36,7 +51,7 @@ def main():
     for d in sorted(glob.glob(os.path.join(a.runs, '*'))):
         tag = os.path.basename(d)
         m = re.match(r'(.+?)_(cantilever|lbracket|mbb)_s(\d+)(?:_(\w+))?$', tag)
-        if not m:
+        if not m or tag.endswith('_bk1'):       # _bk1: D19 Buckle-only reruns, merged into their base row below
             continue
         design, part, sc, bc = m.group(1), m.group(2), m.group(3), m.group(4) or 'req'
         r = dict(tag=tag, design=design, part=part, scale=float(sc) / (1 if sc == '1' else 1000), bc=bc)
@@ -55,6 +70,15 @@ def main():
                      sigma_bar_MPa=A.get('sigma_star_MPa'), s_raw_MPa=A.get('s_raw_MPa'),
                      RF_z_N=A.get('RF_support_sum_z_N'), mode1_type_L5=A.get('mode1_type'),
                      eigs=json.dumps([round(A['eig%d' % i], 4) for i in range(1, 11) if 'eig%d' % i in A]))
+            # D19 (Owen, 15 Dec evening): Lanczos initial shift; |shift| < 0.1 -> lambda1 invalid until the Buckle-only rerun
+            sh, solver = initial_shift(d, tag)
+            r['initial_shift'] = sh; r['eigensolver'] = solver; r['lambda1_source'] = tag
+            r['lambda1_valid'] = solver == 'subspace' or (sh is not None and abs(sh) >= 0.1)
+            bt = tag + '_bk1'; bd = os.path.join(a.runs, bt)
+            if os.path.exists(os.path.join(bd, 'POST_OK')):
+                B1 = json.load(open(os.path.join(bd, bt + '_lw.json'))); sh1, _ = initial_shift(bd, bt)
+                r.update(lambda1_low_shift=r['lambda1'], initial_shift_rerun=sh1, lambda1=B1['lambda1'], lambda1_source=bt,
+                         lambda1_valid=sh1 is not None and abs(sh1) >= 0.1, eigs=json.dumps([round(x['lambda'], 4) for x in B1['modes'][:10]]))
             if r.get('sigma_bar_MPa'):          # D = h_TO (0.84 / 0.71 mm): secondary since D13
                 r['lambda_Y'] = 36.6 / r['sigma_bar_MPa']; r['lambda_S'] = 48.3 / r['sigma_bar_MPa']
                 r['P_cap_Y_hTO_kN'] = 0.2 * min(r['lambda1'], r['lambda_Y']); r['P_cap_S_hTO_kN'] = 0.2 * min(r['lambda1'], r['lambda_S'])
@@ -68,6 +92,8 @@ def main():
                 r['P_cap_S_D1_kN'] = 0.2 * min(r['lambda1'], r['lambda_S_D1'])
                 r['P_cap_D1_governing'] = 'buckling (lambda1)' if r['lambda1'] <= r['lambda_S_D1'] else 'strength (lambda_S)'
         lj = os.path.join(d, tag + '_lw.json')
+        if r.get('lambda1_source', tag) != tag:
+            lj = os.path.join(a.runs, r['lambda1_source'], r['lambda1_source'] + '_lw.json')
         if os.path.exists(lj):
             Lw = json.load(open(lj))
             m1 = next((x for x in Lw['modes'] if x['lambda'] > 0), {})
@@ -76,7 +102,9 @@ def main():
         ct, lt = THESIS[part]
         if part == 'mbb' and bc == 'bil':     # D15: bilateral feet judged against chapter4 D25 lambda* 12.63, c* 63.05
             lt = LSTAR_D25['mbb']
-        if 'c_Nmm' in r:
+        if part == 'mbb' and bc != 'fix':
+            r['superseded'] = 'superseded, D17'
+        if 'c_Nmm' in r and bc != 'fix':       # D18 fixed feet: no thesis reference
             r['c_vs_thesis'] = r['c_Nmm'] / ct - 1; r['lambda1_vs_thesis'] = r['lambda1'] / lt - 1
             if part in LSTAR_D25:
                 r['lambda1_vs_D25'] = r['lambda1'] / LSTAR_D25[part] - 1
@@ -92,7 +120,8 @@ def main():
         if s and 'c_Nmm' in r and 'c_Nmm' in s:
             r['c_ratio'] = r['c_Nmm'] / s['c_Nmm']; r['lambda1_ratio'] = r['lambda1'] / s['lambda1']
             r['mass_ratio'] = r['mass_g'] / s['mass_g']
-            r['meets'] = bool(r['c_ratio'] <= 1 and r['lambda1_ratio'] >= 1)
+            r['lambda1_ratio_valid'] = bool(r.get('lambda1_valid') and s.get('lambda1_valid'))
+            r['meets'] = bool(r['c_ratio'] <= 1 and r['lambda1_ratio'] >= 1) if r['lambda1_ratio_valid'] else 'pending D19'
         if r['design'] not in ('solid', 'solidstl') and '-' in r['design']:
             tool, run = r['design'].split('-', 1)
             t = TR.get((tool, run, PARTNAME[r['part']]))
@@ -119,7 +148,10 @@ def main():
         if fin and 'c_Nmm' in fin:
             ch.append((fin['c_Nmm'] / r['c_Nmm'] - 1, fin['lambda1'] / r['lambda1'] - 1))
             r['dc_vs_finer'] = ch[-1][0]; r['dlambda1_vs_finer'] = ch[-1][1]
-        if ch:
+        q1 = idx.get((r['design'], r['part'], 1.0, r['bc']), {})
+        if ch and not (r.get('lambda1_valid') and q1.get('lambda1_valid', True) and (not fin or fin.get('lambda1_valid', True))):
+            r['converged_2pct'] = 'pending D19'
+        elif ch:
             r['converged_2pct'] = all(abs(a_) <= 0.02 and abs(b_) <= 0.02 for a_, b_ in ch)
     keys = []
     for r in rows:

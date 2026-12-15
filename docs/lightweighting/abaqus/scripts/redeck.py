@@ -8,15 +8,16 @@ Records buckle_first, lambda_offset and lanczos_min_lambda in <job>_mesh.json.""
 import json, os, re, sys
 d, job = sys.argv[1], sys.argv[2]
 p = os.path.join(d, job + '.inp'); J = os.path.join(d, job + '_mesh.json')
-M = json.load(open(J)); mbb = M['part'] == 'mbb'
+M = json.load(open(J))
+if M.get('diagnostic_interval') or M.get('buckle_only'):          # own eigenvalue interval / D19 Buckle-only deck
+    print(job, 'deck kept as written'); sys.exit(0)
+mbb = M['part'] == 'mbb' and M.get('floor') != 'fixed'           # floor contact/bilateral; D18 fixed feet: Buckle first
 txt = open(p).read(); orig = txt
 SEP = '** ----------------------------------------------------------------\n'
 i_st = txt.index(SEP + '*Step, name=Static'); i_bk = txt.index(SEP + '*Step, name=Buckle')
 if not mbb and i_bk > i_st:                                     # D9
     txt = txt[:i_st] + txt[i_bk:] + txt[i_st:i_bk]
 lo = '0.' if mbb else '1.'                                       # D10 (mu >= 0 for MBB, lambda >= 1 otherwise)
-if M.get('diagnostic_interval'):                                # diagnostic decks keep their own eigenvalue interval
-    print(job, 'diagnostic deck: interval kept'); sys.exit(0)
 txt, n = re.subn(r'(\*Buckle, eigensolver=lanczos\n)(\d+), [-0-9.]*, , , \n', r'\g<1>\2, %s, , , \n' % lo, txt)
 assert n == 1, 'Buckle data line not found'
 if txt != orig:

@@ -61,3 +61,10 @@ dshell-rw2_default_mbb_s1_bil mbb dshell-rw2_default_mbb_s1 1 - bil
 dshell-rw2_default_mbb_s667_bil mbb dshell-rw2_default_mbb_s667 0.667 - bil
 cshell-dfamon_mbb_s1_bil mbb cshell-dfamon_mbb_s1 1 - bil
 cshell-default_mbb_s667_bil mbb cshell-default_mbb_s667 0.667 - bil
+solidstl_cantilever_s1_bk1 cantilever solidstl_cantilever_s1 1 - bk1
+solidstl_lbracket_s1_bk1 lbracket solidstl_lbracket_s1 1 - bk1
+cshell-uniformwall2_lbracket_s1_bk1 lbracket cshell-uniformwall2_lbracket_s1 1 - bk1
+solidstl_cantilever_s667_bk1 cantilever solidstl_cantilever_s667 0.667 - bk1
+solidstl_lbracket_s667_bk1 lbracket solidstl_lbracket_s667 0.667 - bk1
+solidstl_mbb_s667_fix mbb solidstl_mbb_s667 0.667 - fix
+solidstl_mbb_s1_fix mbb solidstl_mbb_s1 1 - fix

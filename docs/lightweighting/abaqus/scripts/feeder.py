@@ -39,6 +39,8 @@ def rows():
         if ln.startswith('#') or not ln.strip():
             continue
         t = ln.split()
+        if dropped(t[0]):
+            continue
         out.append(dict(tag=t[0], part=t[1], src=t[2], scale=t[3], summary=t[4] if len(t) > 4 else '-'))
     return out
 
@@ -96,21 +98,57 @@ def mesh_nodes(tag):
         return 1.5e6
 
 
+def dropped(tag):
+    """D17 (Owen, 15 Dec evening): no work on the MBB, except the solid with fixed feet (D18, <solid>_fix)"""
+    return '_mbb_' in tag and not tag.endswith('_fix')
+
+
 def priority(tag):
-    if tag.startswith('cshell-dfamon'):
-        return (3, 0, 0, tag)
-    if tag.endswith('_bil'):
-        return (0, 1, 0 if tag.startswith('solid') else 1, tag)
+    """Owen's order, 15 Dec evening: cshell Cantilever linear > D19 reruns and D18 > L-bracket linear > Riks > dfamon > S5"""
     riks = '_riks' in tag
-    solid = tag.startswith('solid')
-    tool = 0 if solid else (1 if tag.startswith('cshell') else 2)
-    table = tag[-1] if riks else ''
-    return (1 if riks else 0, ' ABC'.index(table) if riks else 0, tool, tag)
+    tool = 0 if tag.startswith('solid') else (1 if tag.startswith('cshell') else 2)
+    if tag.startswith('cshell-dfamon'):
+        k = 4
+    elif riks:
+        k = 3
+    elif tag.startswith('cshell-default_cantilever'):
+        k = 0
+    elif tag.endswith(('_bk1', '_fix')):
+        k = 1
+    else:
+        k = 2
+    return (k, ' ABC'.index(tag[-1]) if riks else 0, tool, tag)
+
+
+def results():
+    """results.csv by tag (collect.py, refreshed every cycle): corrected lambda1, its validity (D19), convergence (D14)"""
+    import csv
+    try:
+        with open(os.path.join(S, '..', 'results.csv'), encoding='utf-8') as f:
+            return {r['tag']: r for r in csv.DictReader(f)}
+    except OSError:
+        return {}
+
+
+WAITING = set()
+
+
+def riks_allowed(base):
+    """D19/D14: lambda1 valid at s1 and s667 and the pair converged within 2 %"""
+    res = results(); prim = re.sub(r'_s\d+$', '_s667', base)
+    a_, b_ = res.get(base, {}), res.get(prim, {})
+    ok = a_.get('lambda1_valid') == 'True' and b_.get('lambda1_valid') == 'True' and b_.get('converged_2pct') == 'True'
+    if not ok and base not in WAITING:
+        WAITING.add(base)
+        log('riks %s waits: lambda1_valid s1 %s, s667 %s, converged %s' % (base, a_.get('lambda1_valid'), b_.get('lambda1_valid'), b_.get('converged_2pct')))
+    return ok
 
 
 def regate_pending():
     for d in glob.glob(os.path.join(RUNS, '*')):
         tag = os.path.basename(d)
+        if dropped(tag):
+            continue
         if os.path.exists(os.path.join(d, 'MESH_OK')) or any(os.path.exists(os.path.join(d, x)) for x in os.listdir(d) if x.startswith('MESH_REJECTED')):
             continue
         ml = os.path.join(d, 'mesh.log')
@@ -131,11 +169,19 @@ def make_riks(riks_bases):
             continue
         for T in 'A':                                      # B/C only by riks_bc_rule (Owen, 15 Dec)
             tag = '%s_riks%s' % (base, T)
-            if tag in have:
+            held = tag in have and has(tag, 'FAILED_abq_x2') and has(tag, 'HOLD_REASON.txt') and not has(tag, 'ABQ_OK')
+            if (tag in have and not held) or not riks_allowed(base):
                 continue
+            old = os.path.join(RUNS, tag, tag + '.inp')
+            if held and os.path.exists(old) and not os.path.exists(old + '.held'):
+                os.rename(old, old + '.held')               # built before D19; the new deck takes its modes from a valid shift
             res = sh('%s %s %s %s --table %s' % (PY, os.path.join(S, 'lw_riks.py'), RUNS, base, T))
             if 'ERR' in res:
                 log('riks deck %s FAILED: %s' % (tag, res[-200:])); continue
+            if held:
+                for m in ('FAILED_abq_x2', 'HOLD_REASON.txt'):
+                    os.remove(os.path.join(RUNS, tag, m))
+                log('riks deck %s rebuilt and released: %s' % (tag, res)); continue
             part = json.load(open(os.path.join(RUNS, base, base + '_mesh.json')))['part']
             sc = re.search(r'_s(\d+)$', base).group(1)
             open(os.path.join(S, 'designs.tsv'), 'a').write('%s %s %s %s - riks\n' % (tag, part, base, '1' if sc == '1' else '0.' + sc))
@@ -155,7 +201,7 @@ def riks_bc_rule(bases, within=1.10):
             continue
         try:
             rk = json.load(open(os.path.join(RUNS, ra, ra + '_riks.json')))
-            lam1 = json.load(open(os.path.join(RUNS, base, base + '_a5.json')))['lambda1']
+            lam1 = float(results()[base]['lambda1'])          # corrected by the D19 rerun where there is one
             lamS = 48.3 / json.load(open(os.path.join(RUNS, base, base + '_sigma_D1.json')))['sigma_bar_MPa']
         except Exception as e:   # noqa: BLE001
             continue                                        # base not fully post-processed yet (D13 back-fill)
@@ -267,9 +313,9 @@ def main():
     ap.add_argument('--restore-when', default=None, help='when this file exists, the study cap returns to --restore-cap')
     ap.add_argument('--restore-cap', type=int, default=800)
     ap.add_argument('--until', type=float, default=0, help='epoch seconds: return 3 at this time (the Slurm wrapper resubmits)')
-    ap.add_argument('--riks-bases', default='solidstl_cantilever_s1,solidstl_lbracket_s1,solidstl_mbb_s1,'
-                    'cshell-default_cantilever_s1,cshell-default_lbracket_s1,cshell-default_mbb_s1,cshell-uniformwall2_lbracket_s1,'
-                    'dshell-rw2_default_lbracket_s1,dshell-rw2_default_mbb_s1')
+    ap.add_argument('--riks-bases', default='solidstl_cantilever_s1,solidstl_lbracket_s1,'
+                    'cshell-default_cantilever_s1,cshell-default_lbracket_s1,cshell-uniformwall2_lbracket_s1,'
+                    'dshell-rw2_default_lbracket_s1')
     a = ap.parse_args()
     log('feeder start (study cap %d tokens, total cap %d, %d slots%s)' % (a.cap, a.total_cap, a.slots,
         ', restore to %d when %s exists' % (a.restore_cap, a.restore_when) if a.restore_when else ''))
@@ -278,8 +324,7 @@ def main():
             log('restore: %s exists -> study cap %d -> %d' % (a.restore_when, a.cap, a.restore_cap)); a.cap = a.restore_cap
         regate_pending()
         make_riks(a.riks_bases.split(','))
-        make_bil()
-        d13_backfill()
+        d13_backfill()                                      # no make_bil(): D17
         riks_guard()
         riks_bc_rule(a.riks_bases.split(','))
         R = rows()
@@ -299,9 +344,9 @@ def main():
             riks = '_riks' in r['tag']
             mn = mesh_nodes(r['tag']) / 1e6
             mem = int(min(96 if riks else 64, max(32, math.ceil(1.3 * (10 + 25 * mn) * (1.25 if riks else 1.0)))))   # out-of-core above (min memory 2-6 GB measured)
-            if not riks and mn > 2.5:      # big linear models: Lanczos is I/O-bound out-of-core at 64 GB and timed out (8-9 h)
-                mem = 128
-            tim = '24:00:00' if riks else '%02d:00:00' % min(20, max(2, math.ceil(2.0 + 5.0 * mn if mn > 2.5 else 1.5 + 2.0 * mn)))
+            if not riks:                   # in-core: 41.5 GB per M nodes measured (.dat), / 0.85; below Owen's 250 GB ask-limit
+                mem = int(min(200, max(32, math.ceil(50 * mn))))
+            tim = '24:00:00' if riks else '%02d:00:00' % min(12, max(2, math.ceil(1.5 + 2.5 * mn)))
             res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1'))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')

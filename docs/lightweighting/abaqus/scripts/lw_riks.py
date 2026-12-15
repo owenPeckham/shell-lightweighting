@@ -31,8 +31,15 @@ def main():
     steps = re.findall(r'\*Step, name=(\w+)', txt)
     bstep = steps.index('Buckle') + 1
     # lowest positive buckling mode (fix_imp.py); lambda = offset + eigenvalue
-    R = np.load(os.path.join(bd, a.base + '_res.npz'), allow_pickle=True)
-    lam = np.asarray(R['bk_eig'], float) + M.get('lambda_offset', 1.0)
+    # D19: modes only from a valid shift (|initial shift| >= 0.1): the <base>_bk1 rerun when there is one, else the base
+    src, off = a.base, M.get('lambda_offset', 1.0)
+    if os.path.exists(os.path.join(a.runs, a.base + '_bk1', 'ABQ_OK')):
+        src, off, bstep = a.base + '_bk1', 0.0, 1
+    sd = os.path.join(a.runs, src)
+    sh = re.search(r'INITIAL SHIFT VALUE\s+(\S+)', open(os.path.join(sd, src + '.msg'), errors='replace').read())
+    assert sh is None or abs(float(sh.group(1))) >= 0.1, 'D19: modes of %s come from a near-zero shift (%s)' % (src, sh.group(1))
+    R = np.load(os.path.join(sd, src + '_res.npz'), allow_pickle=True)
+    lam = np.asarray(R['bk_eig'], float) + off
     pos = np.where(lam > 0)[0]
     mode = int(pos[np.argmin(lam[pos])]) + 1
     model = txt[:txt.index(SEP + '*Step')]
@@ -40,7 +47,7 @@ def main():
     model = model[:el.end()] + '*Plastic\n' + ''.join('%g, %g\n' % r for r in PLASTIC[a.table]) + model[el.end():]
     p = float(re.search(r'\*Dsload(?:, op=NEW)?\nPAD, P, ([0-9.eE+-]+)', txt).group(1))
     deck = (model.replace('*Heading\n', '*Heading\n** lw_riks: %s, table %s, imperfection mode %d x %g mm\n' % (a.base, a.table, mode, a.imp), 1)
-            + '*IMPERFECTION, FILE=%s, STEP=%d\n%d, %g\n' % (a.base, bstep, mode, a.imp)
+            + '*IMPERFECTION, FILE=%s, STEP=%d\n%d, %g\n' % (src, bstep, mode, a.imp)
             + SEP + '*Step, name=Riks, nlgeom=YES, inc=400\n*Static, riks\n0.02, 1., 1e-09, 0.25, 100.,\n'
             + '*Dsload\nPAD, P, %.10g\n' % p
             + '*Restart, write, frequency=0\n*Output, field, frequency=5\n*Node Output\nU, RF\n'
@@ -48,10 +55,10 @@ def main():
             + '*Output, history, frequency=1\n*Node Output, nset=PAD_N\nU3\n*Energy Output\nALLWK, ALLSE, ALLPD\n*End Step\n')
     os.makedirs(od, exist_ok=True)
     open(os.path.join(od, tag + '.inp'), 'w').write(deck)
-    fil = os.path.join(od, a.base + '.fil')
+    fil = os.path.join(od, src + '.fil')
     if not os.path.exists(fil):
-        os.symlink(os.path.join(bd, a.base + '.fil'), fil)
-    M2 = dict(M); M2.update(riks=dict(base=a.base, table=a.table, imp_mm=a.imp, mode=mode, lambda_mode=float(lam[mode - 1]),
+        os.symlink(os.path.join(sd, src + '.fil'), fil)
+    M2 = dict(M); M2.update(riks=dict(base=a.base, mode_source=src, table=a.table, imp_mm=a.imp, mode=mode, lambda_mode=float(lam[mode - 1]),
                                       buckle_step=bstep, pressure=p))
     json.dump(M2, open(os.path.join(od, tag + '_mesh.json'), 'w'), indent=1, default=float)
     lw = os.path.join(bd, a.base + '_lw.npz')

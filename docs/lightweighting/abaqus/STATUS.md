@@ -5,12 +5,11 @@ Plan: `BRIEF_bluepebble_abaqus.md` (approved, Owen 2026-12-14). Branch `study/ab
 Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WORK/shell-lightweighting/abaqus/`
 (`designs/`, `runs/<tag>/`, `code/<sha>/` job snapshots, `lists/`, `venv/`). Logs `~/shell-lightweighting/logs/`.
 
-## ETAs (15 Dec 15:40Z; supersede the 08:01 ones)
-S4 at the primary level (s667): cshell Cantilever tonight (17:40 if the running solve finishes, else ~midnight), dshell
-MBB ~midnight, cshell MBB 16 Dec ~04:00–08:00 (its s1 mesh later, for convergence only). dshell L-bracket s444 ~22:00.
-D15 bilateral ~02:00 (16 Dec). Riks table A designs ~16 Dec evening; B/C only where D16 asks for them. dfamon and S5 ~17 Dec. Report
-draft (S4 + D13–D15) ~16 Dec midday, final ~18 Dec. Slipped from the 08:01 ETAs because the 3.3–3.7 M-node linear
-runs were I/O-bound at 64 GB and hit their 8–9 h limits (now 128 GB / ≤ 20 h) and the cshell MBB s1 mesh timed out at 10 h.
+## Current plan (Owen, 15 Dec evening, D17–D19; supersedes the order and ETAs given earlier)
+Submission order (feeder `priority()`): (1) cshell Cantilever s667 and the s1 subspace rerun; (2) D19 Buckle-only reruns
+`_bk1` and D18 `_fix`; (3) L-bracket linear rows; (4) Riks table A for Cantilever and L-bracket designs, B/C by D16;
+(5) dfamon, then S5, Cantilever and L-bracket only. MBB: only `solidstl_mbb_*_fix`. Cap 578 until ABAQUS_DONE.
+**Every λ₁/λ₁,₀ is provisional until the solid `_bk1` reruns are in** (results.csv: `meets` = pending D19).
 
 ## Next (resume here)
 1. S1 mesh arrays 20878267 (solids), 20878096 (cshell designs), 20878174 (dshell) → check `runs/*/…_mesh.json` (S0/S1 gates), then S2 pilot (solid L-bracket +
@@ -57,7 +56,7 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 - D2 (Claude, provisional): step order Static (P0) → Buckle (perturbation, λ = 1 + μ), as A5/v2 `mkvar.py`. For the
   linear, contact-free Cantilever/L-bracket this equals the brief's "Buckle from the unloaded base state"; for MBB it
   is how the thesis req deck carries the closed frictionless floor contact into the buckle step (brief §4 S3).
-- D3 (Claude, provisional): MBB reference λ₁ — reported against both 12.12 (frictionless, D5, the brief's value) and
+- D3 [replaced by D17/D18 for the MBB] (Claude, provisional): MBB reference λ₁ — reported against both 12.12 (frictionless, D5, the brief's value) and
   12.63 (chapter4 D25 bilateral judgement reference); the design ratios use the same-pipeline solid anyway.
 - D4 (Claude, provisional): the solid goes through the same tetrahedraliser from the Fusion STEP
   (`examples/parts/Solid *.step`, tessellated by gmsh/OCC at ≤ 0.4 mm); the tools' `original.stl` is added as a
@@ -87,7 +86,7 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   space, TRANSFER.md "uniform outward d_u plus inner a_u"): 28–53 % of design surface points lie outside the solid
   surface, by up to 1.5–3.0 mm. The dshell MBB grows 2.5 mm below the floor plane (z = −2.5 at |x| ≈ 100–123 mm,
   outside the |x| < 100 feet contact of D6) and 1.3 mm above the top; a real part would rest on those protrusions.
-  D12 (Owen, 2026-12-15 10:3x): option (a) — keep the thesis condition (feet-only frictionless contact) and report it.
+  D12 [replaced by D17/D18] (Owen, 2026-12-15 10:3x): option (a) — keep the thesis condition (feet-only frictionless contact) and report it.
 - dshell MBB c/c₀ 0.857 explained [measured, 10:40]: NOT the end protrusions (|x| 100–123, outside the contact). Load
   split solid / dshell: floor 60.5 / 81.3 N (30 / 41 % of P0), 4 bolts 139.5 / 118.6 N. Central slab |x| < 15 section
   areas solid → dshell: z 20: 28 → 55 mm² (+97 %), z 40: 76 → 262 (+243 %), z 49.5: 725 → 944 (+30 %), z 10: 306 →
@@ -242,7 +241,7 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   through-thickness refinement or solid-shell elements, do not run without asking; ask before any job > 250 GB or 48 h.
   Riks (setup unchanged) stays at s1 where s1 and s667 agree within 2 % (solids < 0.25 %, cshell L-bracket 0.06 %);
   otherwise it is rebuilt at the primary level (dshell rows held for this).
-- **D15 (Owen, 15 Dec): MBB bilateral feet.** For every MBB design and its same-pipeline solid, an extra run `<tag>_bil`
+- **[REPLACED by D17/D18] D15 (Owen, 15 Dec): MBB bilateral feet.** For every MBB design and its same-pipeline solid, an extra run `<tag>_bil`
   (`make_bil.py`): U3 = 0 on the feet faces (FEET_FACES: z = 0, |x| < 100, the D12 region), no contact and no floor;
   reported beside the frictionless-contact result, which stays. Judged against λ* = 12.63 (chapter4 D25, bilateral)
   and c* = 63.05. The feeder creates the decks for every meshed MBB row and runs them after the jobs already queued
@@ -260,7 +259,7 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 - L-bracket zero-mode diagnostic 2 (−1 < λ < 1): Lanczos accepted 0 eigenvalues before its 6 h limit → the 8 near-zero
   values of 20881199_1 were artefacts of the failed Lanczos pass, not modes of the design.
 
-- **D16 (Owen, 15 Dec ~15:50): Riks tables.** Table A for every design. Tables B/C only where λ_NL (table A, a real
+- **D16 [MBB part replaced by D17] (Owen, 15 Dec ~15:50): Riks tables.** Table A for every design. Tables B/C only where λ_NL (table A, a real
   limit point) governs P_cap and the next factor (λ₁ or λ_S at D = 1.0 mm) is within 10 % of it: the feeder decides per
   design (`BC_DECISION.json` in the riksA folder) and builds or releases B/C. Solids: cite chapter4's B/C
   (`results/test_comparison.csv`, λ_NL·P0): Cantilever B 0.610 / C 0.606 kN, L-bracket B 0.740 / C 0.639 kN, MBB no
@@ -272,6 +271,26 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   s1 value. Its Riks A is held (s1 deck, D14). Open (Owen): third level s444?
 - Solid MBB Riks A ended on its own (solver error, 6.3 h) at LPF 10.40 with no limit point: λ_NL ≥ 10.40 only.
 - L-bracket zero-mode diagnostic 2: timed out with 0 eigenvalues accepted, so "artefact" is likely, not proven; held.
+
+- **D17 (Owen, 15 Dec evening): stop all Abaqus work on the MBB designs.** The MBB feet are now fixed in all three
+  translations in every chapter; the cshell and dshell MBB designs were optimised without support at the feet and will
+  be re-optimised and re-analysed, so nothing run on the current ones is used. Held (FAILED_abq_x2 + HOLD_REASON.txt):
+  every cshell-default_mbb_*, cshell-dfamon_mbb_*, dshell-rw2_default_mbb_* row and solidstl_mbb_* _bil and Riks rows (19).
+  The feeder no longer reads any `_mbb_` row except `_fix`, and no longer makes `_bil` decks. Cancelled, both still
+  queued: 20893555 (cshell MBB s667), 20893557 (dshell MBB s667); no mesh job was left (the cshell MBB s1 mesh had
+  finished). MBB dropped from S5 and from the report. Finished MBB results kept, `superseded` = "superseded, D17".
+- **D18 (Owen, 15 Dec evening): solid MBB with fixed feet**, `solidstl_mbb_s667_fix` and `_s1_fix` (`make_bil.py … fix`):
+  FEET_FACES U1 = U2 = U3 = 0, no contact, Buckle first, minimum eigenvalue 1. Report c, λ₁, σ̄ (D = 1.0 mm). No Riks.
+- **D19 (Owen, 15 Dec evening): eigenvalue-shift check before any more refinement** (chapter4 study/prerun,
+  prerun/investigations/W6_HANDOVER.md: from a near-zero Lanczos shift λ₁ loses digits as the mesh gets finer).
+  results.csv has `initial_shift` (.msg), `lambda1_valid` (|shift| ≥ 0.1 or subspace), `lambda1_source`, `lambda1_low_shift`.
+  [measured] Affected: solidstl Cantilever s1 1.5e-7, s667 8.5e-8; solidstl L-bracket s1 1.3e-7, s667 6.8e-8; uniform
+  L-bracket s1 7.0e-9 → Buckle-only reruns `<row>_bk1` (make_bk1.py: same mesh, minimum eigenvalue 1; c and σ̄ unchanged).
+  Not affected (0.99): cshell L-bracket s1/s667, uniform s667, **dshell L-bracket s1 and s667 → its λ₁ +48 % is not this
+  fault**. s444 held (20893556 cancelled while still queued). Riks decks only where λ₁ is valid and s1/s667 agree within
+  2 % (`riks_allowed`), modes from `_bk1` where one exists (lw_riks.py refuses a near-zero shift). The finished solid
+  Riks A runs took their imperfection from near-zero-shift modes: compare those mode shapes with `_bk1` when it is in.
+- Cantilever cshell jobs resized to run in-core (measured 129 / 152 GB): 165 / 190 GB, 12 h instead of 128 GB, 19–20 h.
 
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |

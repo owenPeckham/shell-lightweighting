@@ -12,7 +12,9 @@ sys.path.insert(0, os.path.join(HERE, 'vendor_ch4', 'a5'))
 import a5_mesh as A5                                         # FLOOR_PART / FLOOR_INST text, exactly as written by lw_mesh
 
 runs, base = sys.argv[1], sys.argv[2]
-tag = base + '_bil'
+# D18 (Owen, 15 Dec evening): 'fix' = feet held in all three translations, no contact, Buckle first (redeck.py)
+FIX = len(sys.argv) > 3 and sys.argv[3] == 'fix'
+tag = base + ('_fix' if FIX else '_bil')
 bd, od = os.path.join(runs, base), os.path.join(runs, tag)
 M = json.load(open(os.path.join(bd, base + '_mesh.json')))
 assert M['part'] == 'mbb', 'D15 is for MBB rows only'
@@ -28,16 +30,16 @@ for r in REMOVE:
     txt = txt.replace(r, '')
 n = txt.count('FLOOR_RP, ENCASTRE')
 assert n == 3, 'expected FLOOR_RP, ENCASTRE in the model data and 2 Buckle load cases, found %d' % n
-txt = txt.replace('FLOOR_RP, ENCASTRE', 'FEET_FACES, 3, 3')
+txt = txt.replace('FLOOR_RP, ENCASTRE', 'FEET_FACES, 1, 3' if FIX else 'FEET_FACES, 3, 3')
 assert 'Floor' not in txt and 'FLOOR' not in txt, 'floor text left in the deck'
 assert '*Nset, nset=FEET_FACES, instance=' in txt
-txt = txt.replace('*Heading\n', '*Heading\n** D15 bilateral feet (U3 = 0 on FEET_FACES, no contact), from %s\n' % base, 1)
+txt = txt.replace('*Heading\n', '*Heading\n** %s, from %s\n' % ('D18 fixed feet (U1 = U2 = U3 = 0 on FEET_FACES, no contact)' if FIX else 'D15 bilateral feet (U3 = 0 on FEET_FACES, no contact)', base), 1)
 os.makedirs(od, exist_ok=True)
 open(os.path.join(od, tag + '.inp'), 'w').write(txt)
-M2 = dict(M); M2.update(floor='bilateral', d15_base=base)
+M2 = dict(M); M2.update(floor='fixed' if FIX else 'bilateral', d15_base=base)
 json.dump(M2, open(os.path.join(od, tag + '_mesh.json'), 'w'), indent=1, default=float)
 lw = os.path.join(bd, base + '_lw.npz')
 if os.path.exists(lw) and not os.path.exists(os.path.join(od, tag + '_lw.npz')):
     os.symlink(lw, os.path.join(od, tag + '_lw.npz'))
 open(os.path.join(od, 'MESH_OK'), 'w').close()
-print(tag, 'bilateral deck written')
+print(tag, 'fixed-feet deck written' if FIX else 'bilateral deck written')
