@@ -6,8 +6,13 @@
 set -u
 S=$(dirname $(readlink -f $0)); B=/user/work/ub19899/shell-lightweighting/abaqus; T=$S/designs.tsv
 ST=$1; CPUS=${2:-8}; CAP=${CAP:-800}; ONLY=${ONLY:-.}
-SHA=$(git -C $S rev-parse --short HEAD); [ -n "$(git -C $S status --porcelain -- . ':!designs.tsv')" ] && { echo "uncommitted changes in scripts: commit first"; exit 2; }
-CODE=$B/code/$SHA; [ -d $CODE ] || { mkdir -p $CODE; git -C $S archive HEAD . | tar -x -C $CODE; }
+if command -v git >/dev/null 2>&1 && SHA=$(git -C $S rev-parse --short HEAD 2>/dev/null) && [ -n "$SHA" ]; then
+  [ -n "$(git -C $S status --porcelain -- . ':!designs.tsv')" ] && { echo "uncommitted changes in scripts: commit first"; exit 2; }
+  CODE=$B/code/$SHA; [ -d $CODE ] || { mkdir -p $CODE; git -C $S archive HEAD . | tar -x -C $CODE; }
+  ln -sfn $CODE $B/code/LATEST                     # for runs without git (the feeder's Slurm job on a compute node)
+else
+  CODE=$(readlink -f $B/code/LATEST); [ -d "$CODE" ] || { echo "no git and no code/LATEST snapshot"; exit 2; }
+fi
 mark() { case $1 in s0) echo S0_OK;; mesh) echo MESH_OK;; abq) echo ABQ_OK;; post) echo POST_OK;; esac; }
 prev() { case $1 in s0) echo "";; mesh) echo "";; abq) echo MESH_OK;; post) echo ABQ_OK;; esac; }
 queued=$(squeue -u $USER -h -o "%j" | sort -u)
