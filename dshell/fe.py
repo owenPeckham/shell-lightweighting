@@ -167,28 +167,40 @@ def rigid_body_modes(X: np.ndarray) -> np.ndarray:
     return B
 
 
-def solve(mesh: VoxelMesh, E: float, nu: float, fixed_nodes: np.ndarray, load_nodes: np.ndarray,
-          force: np.ndarray, tol: float = 1e-8, maxiter: int = 800, verbose: bool = False,
-          fixed_dofs: np.ndarray | None = None) -> dict:
-    """Static solve with all DOF of fixed_nodes clamped (or exactly the global `fixed_dofs`, 3*node + axis)
-    and `force` (N, 3-vector) shared equally by load_nodes."""
-    import pyamg
-    t0 = time.time()
-    K = assemble(mesh, E, nu)
-    t_asm = time.time() - t0
-    ndof = K.shape[0]
-    f = np.zeros(ndof)
-    load_nodes = np.asarray(load_nodes, int)
-    for d in range(3):
-        f[3 * load_nodes + d] += force[d] / len(load_nodes)
+def free_dofs(ndof: int, fixed_nodes=None, fixed_dofs=None) -> np.ndarray:
+    """Indices of the free DOFs: all DOF of fixed_nodes clamped, or exactly the global `fixed_dofs` (3*node + axis)."""
     fixed = np.zeros(ndof, bool)
     if fixed_dofs is not None:
         fixed[np.asarray(fixed_dofs, int)] = True
     else:
         for d in range(3):
             fixed[3 * np.asarray(fixed_nodes, int) + d] = True
-    free = np.where(~fixed)[0]
-    Kff = K[free][:, free].tocsr()
+    return np.where(~fixed)[0]
+
+
+def reduce(K: sp.csr_matrix, free: np.ndarray) -> sp.csr_matrix:
+    """K restricted to the free DOFs."""
+    return K[free][:, free].tocsr()
+
+
+def solve(mesh: VoxelMesh, E: float, nu: float, fixed_nodes: np.ndarray, load_nodes: np.ndarray,
+          force: np.ndarray, tol: float = 1e-8, maxiter: int = 800, verbose: bool = False,
+          fixed_dofs: np.ndarray | None = None, f: np.ndarray | None = None, keep: bool = False) -> dict:
+    """Static solve with all DOF of fixed_nodes clamped (or exactly the global `fixed_dofs`, 3*node + axis)
+    and `force` (N, 3-vector) shared equally by load_nodes, or the full nodal force vector `f` if given.
+    keep=True also returns Kff, free and the AMG hierarchy `ml` (for buckling.analyse)."""
+    import pyamg
+    t0 = time.time()
+    K = assemble(mesh, E, nu)
+    t_asm = time.time() - t0
+    ndof = K.shape[0]
+    if f is None:
+        f = np.zeros(ndof)
+        load_nodes = np.asarray(load_nodes, int)
+        for d in range(3):
+            f[3 * load_nodes + d] += force[d] / len(load_nodes)
+    free = free_dofs(ndof, fixed_nodes, fixed_dofs)
+    Kff = reduce(K, free)
     del K
     Bn = rigid_body_modes(mesh.X)[free]
     t1 = time.time()
@@ -202,6 +214,8 @@ def solve(mesh: VoxelMesh, E: float, nu: float, fixed_nodes: np.ndarray, load_no
     out = dict(u=u.reshape(-1, 3), compliance=float(f @ u), iterations=len(res) - 1, rel_residual=float(rel),
                ndof=ndof, n_free=len(free), t_assemble=t_asm, t_amg_setup=t_setup, t_solve=t_solve,
                converged=bool(rel <= tol * 10))
+    if keep:
+        out.update(Kff=Kff, free=free, ml=ml, f=f)
     if verbose:
         print(f"    FE: {mesh.n_cells} cells, {ndof} DOF, asm {t_asm:.1f}s, AMG {t_setup:.1f}s, "
               f"CG {t_solve:.1f}s ({out['iterations']} it, rel res {rel:.1e})")

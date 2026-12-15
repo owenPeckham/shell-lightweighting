@@ -20,9 +20,23 @@ DEFAULTS = {
     "output_dir": "runs_cshell",
     "supports": [],                    # face selectors; all DOF clamped (R3, minimum-stiffness bolt-hole case)
     "loads": [],                       # [{"faces": selector, "force_N": [fx, fy, fz]}]; summed as one case (D3)
-    "material": {"E_MPa": 1760.0, "nu": 0.42, "density_g_cm3": 1.04, "strength_MPa": 36.6},
-    "manufacturing": {"t_min_mm": 1.5, "wall_bias_mm": 0.2, "outer_bias_mm": 0.0, "void_min_mm": 3.0,
-                      "void_min_mm3": 30.0, "escape_holes_per_void": 2, "escape_hole_diameter_mm": 3.0,
+    "material": {"E_MPa": 1760.0, "nu": 0.42, "density_g_cm3": 1.04, "strength_MPa": 36.6,
+                 "yield_MPa": 36.6, "uts_MPa": 48.3},   # PA11 (Owen 2026-12-14): reported yield/strength factors only
+    # Requirements (docs/lightweighting/PLAN.md R1-R3): lightweight mode minimises mass s.t. c/c* ≤ 1/(1+margin) and
+    # λ1/λ* ≥ 1+margin. c*, λ* null = relative: the solid analysed by the same pipeline on the same grid; numbers =
+    # absolute (N·mm; λ1 raw, no knock-down). Acceptance: both with margin 0 on both grids and a positive mass saving.
+    "requirements": {"margin": 0.02, "c_star_Nmm": None, "lambda_star": None,
+                     "lambda1_damping": 0.5,
+                     "capacity": "lambda1"},
+    # Reference masses of the solid Fusion parts (thesis): summary.json checks the solid against these (by config
+    # name) within solid_mass_tol (relative; voxel vs CAD volume). Parts not listed are not checked.
+    "checks": {"solid_mass_ref_g": {"Cantilever": 63.5, "L-bracket": 43.7, "MBB": 88.8}, "solid_mass_tol": 0.01},     # "lambda1" (default) | "P": PR #4's P/P0 ≥ 1+m (soft-min of strength
+                                                 # p-norm and buckling, relative to the solid) in place of λ1 ≥ (1+m)λ*     # γ = μ1/μ̃ normaliser of the λ1 p-norm: geometric damping per iterate
+    # DfAM features off by default (PLAN R8); the minimum wall is a resolution floor, 3 elements of the finest FE grid
+    # (3 × 0.4 mm = 1.2 mm), and v_min is numerics only (2 elements). Chapter 8 / previous values: t_min_mm 1.5 (MJF
+    # printability), wall_bias_mm 0.2 (as-built wall), void_min_mm 3.0, void_min_mm3 30, export.escape_holes true.
+    "manufacturing": {"t_min_mm": 1.2, "wall_bias_mm": 0.0, "outer_bias_mm": 0.0, "void_min_mm": 0.8,
+                      "void_min_mm3": 0.5, "escape_holes_per_void": 2, "escape_hole_diameter_mm": 3.0,
                       "hole_clearance_mm": 0.5},   # with export.escape_holes: void width ≥ max(void_min, hole_d + clearance)
     "mounts": {"auto_analytic": True, "extra_faces": [], "min_blob_fraction": 0.01, "dilate_mm": 1.5},
     "design": {"allow_outward": True, "outward_extent_initial_mm": 4.0, "gap_mm": 1.0, "keep_out": [],
@@ -35,7 +49,9 @@ DEFAULTS = {
                "void_min_open": True,       # open voids ≥ void_min across: a ≤ r_MA − void_min/2 off the closure band
                "closure_band": 0.1,         # a blends open → closed over ξ̃ᵃ ∈ [closed_thr − band, closed_thr] (§8: 0.8-0.9)
                "closure_skirt_mm": 1.5,     # sr-v4: closure spreads over ~2 r_c of Γ_h (design.closure_skirt); 0 = off
-               "taper": True},              # d → 0 (and a → closed) towards passive regions over r_f (§2); False = hard
+               "taper": True,               # d → 0 (and a → closed) towards passive regions over r_f (§2); False = hard
+               "taper_mm": None,            # taper length (mm): null = r_f (with taper true), 0 = hard step, L > 0 = L
+               "uniform_wall": False},      # one wall thickness t over all hollow regions, d = 0 (ablation, §11 A2)
     "grid": {"phases": [{"h_e": 0.8, "h_g": 0.2}, {"h_e": 0.4, "h_g": 0.1}], "export_h_mm": 0.05,
              "rho_min": 1e-6, "tessellation_mm": 0.02, "active_margin_mm": 0.5,    # FE active-set dilation
              "geometry_device": "auto",     # band chain ψ → χ → ρ, V, pull-backs: "auto" (GPU if CUDA) | "cpu" | "gpu"
@@ -55,14 +71,12 @@ DEFAULTS = {
                  "exclude_rma_factor": 2.0,  # exclusion r_ex = max(exclude_bc_mm, factor·r_MA at the face) (§4)
                  "include_mounts": False, "buckling": True, "buckling_modes": 6, "buckling_p": 8,
                  "knockdown": 0.85, "softmin_beta": [8, 12, 16], "eig_tol": 1e-3, "min_density_geometric": 0.1},
-    "objective": {"type": "lightweight",    # PLAN_lightweight (Owen 2026-11-09, default): minimise V/V0 (no mass
-                                            # restoration) s.t. K/K0 ≥ lw_margin_stiffness, P/P0 ≥ lw_margin_capacity
-                                            # (MMA); J reported = mass saving 1 − V/V0. "weighted" (PLAN_single_run
+    "objective": {"type": "lightweight",    # docs/lightweighting/PLAN.md (default): minimise V/V0 (no mass
+                                            # restoration) s.t. c ≤ c*/(1+m), λ1 ≥ (1+m)λ* (`requirements`; MMA);
+                                            # J reported = mass saving 1 − V/V0; stress reported only. "weighted" (PLAN_single_run
                                             # §8): J = w_K ln K/K0 + w_P ln P/P0, P the capacity soft-min of strength
                                             # and global buckling, at constant mass; "compliance" (§4): J = ln K/K0
                                             # with `constraints` relative to the solid, at constant mass
-                  "lw_margin_stiffness": 1.02,              # lightweight: optimiser floors (accept: K/K0, P/P0 ≥ 1)
-                  "lw_margin_capacity": 1.02,
                   "constraints": [],                        # compliance type only: "buckling", "strength"
                   "constraint_scale": 0.01,                 # MMA sees g/scale (1 unit = 1 % violation)
                   "feasibility_tol": 0.01,                  # acceptance: a floor/constraint ratio may fall short by this
@@ -194,8 +208,16 @@ def validate(cfg: dict) -> None:
         raise ValueError("objective.type must be 'lightweight', 'weighted' or 'compliance'")
     if o.get("type") == "lightweight":
         for k in ("lw_margin_stiffness", "lw_margin_capacity"):
-            if not float(o.get(k, 1.0)) > 0:
-                raise ValueError(f"objective.{k} must be > 0")
+            if k in o:
+                raise ValueError(f"objective.{k} was replaced by requirements.margin (docs/lightweighting/PLAN.md)")
+        r = cfg.get("requirements") or {}
+        if not float(r.get("margin", 0.0)) >= 0:
+            raise ValueError("requirements.margin must be >= 0")
+        for k in ("c_star_Nmm", "lambda_star"):
+            if r.get(k) is not None and not float(r[k]) > 0:
+                raise ValueError(f"requirements.{k} must be > 0 or null (relative to the solid)")
+        if not cfg["capacity"]["buckling"]:
+            raise ValueError("lightweight mode constrains λ1: capacity.buckling must be true")
     if o.get("type") == "weighted" and (o["w_stiffness"] < 0 or o["w_capacity"] < 0
                                         or (o["w_stiffness"] + o["w_capacity"]) == 0):
         raise ValueError("objective weights must be >= 0 and not both zero")
@@ -208,6 +230,11 @@ def validate(cfg: dict) -> None:
     g = cfg["design"]["closure_gamma"]
     if not 0.6 <= g <= 0.9:
         raise ValueError("design.closure_gamma must lie in [0.6, 0.9] (THEORY §3.8)")
+    tm = cfg["design"].get("taper_mm")
+    if tm is not None and not (isinstance(tm, (int, float)) and tm >= 0):
+        raise ValueError("design.taper_mm must be null (= filter radius) or a length >= 0 mm")
+    if cfg["design"].get("uniform_wall", False) and o.get("type") != "lightweight":
+        raise ValueError("design.uniform_wall needs objective.type = 'lightweight'")
     for ph in cfg["grid"]["phases"]:
         k = ph["h_e"] / ph["h_g"]
         if abs(k - round(k)) > 1e-9 or round(k) < 1:
@@ -232,12 +259,36 @@ def is_lightweight(cfg: dict) -> bool:
 
 
 def floors(cfg: dict) -> tuple:
-    """(f_K, f_P) of the optimiser's floor_K / floor_P constraints K/K0 ≥ f_K, P/P0 ≥ f_P: the lightweight margins
-    lw_margin_stiffness / lw_margin_capacity, else floor_stiffness / floor_capacity (weighted)."""
+    """(f_K, f_P) of the optimiser's floor constraints: lightweight (1 + m, 1 + m) for c*/c ≥ f_K and λ1/λ* ≥ f_P
+    (requirements.margin), else floor_stiffness / floor_capacity (weighted: K/K0 ≥ f_K, P/P0 ≥ f_P)."""
     o = cfg["objective"]
     if is_lightweight(cfg):
-        return float(o.get("lw_margin_stiffness", 1.02)), float(o.get("lw_margin_capacity", 1.02))
+        f = 1.0 + float((cfg.get("requirements") or {}).get("margin", 0.02))
+        return f, f
     return float(o["floor_stiffness"]), float(o["floor_capacity"])
+
+
+def requirement_refs(cfg: dict, C0: float, mu1_0: float) -> dict:
+    """c* (N·mm) and λ* of the lightweight constraints: absolute values from `requirements`, else relative to the solid
+    on the same grid (C0, λ1,0 = 1/μ1,0). Returns {c_star, lam_star, c_star_mode, lam_star_mode}."""
+    r = cfg.get("requirements") or {}
+    cs, ls = r.get("c_star_Nmm"), r.get("lambda_star")
+    lam0 = 1.0 / mu1_0 if mu1_0 and mu1_0 > 0 else float("inf")
+    return dict(c_star=float(cs) if cs is not None else float(C0),
+                lam_star=float(ls) if ls is not None else float(lam0),
+                c_star_mode="absolute" if cs is not None else "relative",
+                lam_star_mode="absolute" if ls is not None else "relative")
+
+
+def solid_mass_check(cfg: dict, solid_g) -> dict | None:
+    """Solid mass vs the thesis reference (checks.solid_mass_ref_g[name]) within checks.solid_mass_tol."""
+    c = cfg.get("checks") or {}
+    ref = (c.get("solid_mass_ref_g") or {}).get(cfg.get("name"))
+    if ref is None or solid_g is None:
+        return None
+    rel = float(solid_g) / float(ref) - 1.0
+    tol = float(c.get("solid_mass_tol", 0.01))
+    return dict(reference_g=float(ref), solid_g=float(solid_g), rel_error=rel, tol=tol, ok=bool(abs(rel) <= tol))
 
 
 def void_min_eff(cfg: dict) -> float:

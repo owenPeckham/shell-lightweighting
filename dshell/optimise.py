@@ -24,7 +24,7 @@ import traceback
 import numpy as np
 
 from . import config as config_mod
-from . import fe, field, geometry, mechanics, segment, util
+from . import buckling, fe, field, geometry, mechanics, segment, util
 
 
 class Run:
@@ -37,6 +37,9 @@ class Run:
         self.timings = {}
         self.evaluations = []
         self.notes = []
+        self.history = []            # one row per FE analysis -> history.csv
+        self.stage = "search"
+        self.t_start = time.time()
 
     def log(self, msg):
         if self.v:
@@ -149,12 +152,25 @@ class Run:
         return self.grid.phi.copy() if design.get("original") else self.grid.full_psi(design["psi_a"])
 
     # ------------------------------------------------------------------------------------------
-    def analyse(self, design, label):
-        """FE + metrics of one design."""
+    def cell_fill(self):
+        """FE partial-volume rule: 'ramp' (smooth, lightweight mode; PLAN §13 C1) or 'subcell' (mean of the sub-cell
+        fractions, the constant_mass rule, unchanged for its regression guard). fe.cell_fill = None picks by mode."""
+        f = self.cfg["fe"].get("cell_fill")
+        if f is None:
+            f = "ramp" if self.cfg["objective"].get("type", "lightweight") == "lightweight" else "subcell"
+        return f
+
+    def analyse(self, design, label, fe_k=None, buckle=False, warm=None, keep_modes=False, keep_state=False):
+        """FE + metrics of one design; fe_k: FE cell = fe_k * sdf_mm (default grid.fe_factor); buckle: also lambda1.
+        keep_modes: also return the FE mesh and clamped-node coordinates (met["_mesh"], met["_fixed_xyz"]) for
+        dshell/modes.py; the mode shapes are in met["_warm"].phi."""
         cfg = self.cfg
         t0 = time.time()
         psi = self.psi_full(design)
-        vf, origin, hfe = self.grid.fe_fractions(psi)
+        if self.cell_fill() == "ramp":
+            vf, origin, hfe = self.grid.fe_fractions_ramp(psi, fe_k)
+        else:
+            vf, origin, hfe = self.grid.fe_fractions(psi, fe_k)
         volume = self.grid.volume_of(psi)
         del psi
         mesh = fe.VoxelMesh(vf, origin, hfe, vf_min=cfg["fe"]["vf_min"])
@@ -181,19 +197,47 @@ class Run:
         all_load = np.unique(np.concatenate(load_nodes))
         if len(self.loads) == 1:
             sol = fe.solve(mesh, cfg["material"]["E_MPa"], cfg["material"]["nu"], fixed, load_nodes[0], f_sets[0],
-                           tol=cfg["fe"]["tol"], maxiter=cfg["fe"]["maxiter"], verbose=self.v)
+                           tol=cfg["fe"]["tol"], maxiter=cfg["fe"]["maxiter"], verbose=self.v, keep=buckle)
         else:
-            sol = self._solve_multi(mesh, fixed, load_nodes, f_sets)
-        cell_region = self.grid.fe_cell_labels(self.seg.label_ext_c, mesh.cell_ijk)
+            sol = self._solve_multi(mesh, fixed, load_nodes, f_sets, keep=buckle)
+        cell_region = self.grid.fe_cell_labels(self.seg.label_ext_c, mesh.cell_ijk, fe_k)
         met = mechanics.evaluate(mesh, sol, cell_region, self.seg, cfg, self.F, mesh.X[fixed], mesh.X[all_load], design)
         met.update(volume_field=volume, mass_g=volume * cfg["material"]["density_g_cm3"] / 1000,
                    n_cells=mesh.n_cells, ndof=sol["ndof"], cg_iterations=sol["iterations"], cg_rel_residual=sol["rel_residual"],
                    converged=sol["converged"], dropped_cells=mesh.dropped_cells, n_fixed_nodes=len(fixed),
                    n_load_nodes=len(all_load), fe_time=time.time() - t0, label=label)
+        mat = cfg["material"]
+        sq = met["sigma_q"]
+        met.update(yield_factor=mat["yield_MPa"] / sq if sq > 0 else float("inf"),
+                   strength_factor=mat["uts_MPa"] / sq if sq > 0 else float("inf"), fe_mm=hfe)
+        if buckle:
+            b = cfg["buckling"]
+            t1 = time.time()
+            kinds = np.array(["mount"] * (int(max([r["id"] for r in self.seg.regions] + [int(cell_region.max())])) + 1),
+                             dtype=object)
+            for r in self.seg.regions:
+                kinds[r["id"]] = r["kind"]
+            bk = buckling.analyse(mesh, sol, mat["E_MPa"], mat["nu"], mesh.X[fixed], np.vstack([mesh.X[fixed], mesh.X[all_load]]),
+                                  kinds[cell_region], n_modes=b["n_modes"], tol=b["tol"], maxiter=b["maxiter"],
+                                  exclude_bc_mm=b["exclude_bc_mm"], vf_min=b["vf_min"], warm=warm, log=self.log)
+            met["_warm"] = bk.pop("warm")
+            met.update(lam1=bk["lam1"], buckling=bk, buckling_time=time.time() - t1, fe_time=time.time() - t0)
+        if keep_modes:
+            met.update(_mesh=mesh, _fixed_xyz=mesh.X[fixed])
+        if keep_state:                                   # for dshell/sensitivity.py (per-region walls)
+            met["_state"] = dict(mesh=mesh, sol=sol, fixed_xyz=mesh.X[fixed], fe_k=self.grid.k if fe_k is None else int(fe_k))
         self._t("fe", t0)
+        bk = met.get("buckling") or {}
+        self.history.append(dict(stage=self.stage, label=label, k=design.get("k"), s=design.get("s"), fe_mm=hfe,
+                                 V_ratio=volume / self.V0_field, c=met["compliance"], c_ratio=None, lam1=met.get("lam1"),
+                                 lam_ratio=None, pcg_iterations=met["cg_iterations"], eig_iterations=bk.get("iterations"),
+                                 static_converged=met["converged"], eig_converged=bk.get("converged"),
+                                 t_static_s=met["fe_time"] - (met.get("buckling_time") or 0.0),
+                                 t_eig_s=met.get("buckling_time"), ndof=met["ndof"], peak_rss_GB=util.peak_rss_gb(),
+                                 wall_s=time.time() - self.t_start))
         return met
 
-    def _solve_multi(self, mesh, fixed, load_nodes, f_sets):
+    def _solve_multi(self, mesh, fixed, load_nodes, f_sets, keep=False):
         """Superpose several load patches by building one nodal force vector."""
         import pyamg
         cfg = self.cfg
@@ -203,11 +247,8 @@ class Run:
         for ln, F in zip(load_nodes, f_sets):
             for d in range(3):
                 f[3 * ln + d] += F[d] / len(ln)
-        fx = np.zeros(ndof, bool)
-        for d in range(3):
-            fx[3 * fixed + d] = True
-        free = np.where(~fx)[0]
-        Kff = K[free][:, free].tocsr()
+        free = fe.free_dofs(ndof, fixed)
+        Kff = fe.reduce(K, free)
         del K
         ml = pyamg.smoothed_aggregation_solver(Kff, B=fe.rigid_body_modes(mesh.X)[free], symmetry="hermitian", max_coarse=1000)
         res = []
@@ -215,8 +256,11 @@ class Run:
         u = np.zeros(ndof)
         u[free] = uf
         rel = res[-1] / res[0] if res and res[0] > 0 else 0.0
-        return dict(u=u.reshape(-1, 3), compliance=float(f @ u), iterations=len(res) - 1, rel_residual=float(rel),
-                    ndof=ndof, converged=bool(rel <= cfg["fe"]["tol"] * 10))
+        out = dict(u=u.reshape(-1, 3), compliance=float(f @ u), iterations=len(res) - 1, rel_residual=float(rel),
+                   ndof=ndof, converged=bool(rel <= cfg["fe"]["tol"] * 10))
+        if keep:
+            out.update(Kff=Kff, free=free, ml=ml, f=f)
+        return out
 
     # ------------------------------------------------------------------------------------------
     def objective(self, met):
@@ -234,6 +278,9 @@ class Run:
         return (bool(v[0]["acceptable"]), float(v[0]["J"]))
 
     def run(self):
+        if self.cfg["objective"].get("type", "lightweight") == "lightweight":
+            from .lightweight import run_lightweight
+            return run_lightweight(self)
         t_all = time.time()
         cfg = self.cfg
         open(os.path.join(self.out, "run_log.txt"), "w", encoding="utf-8").close()
@@ -242,6 +289,7 @@ class Run:
         self.setup()
         # ---- baseline --------------------------------------------------------------------------
         self.log("  baseline: FE of the original solid")
+        self.stage = "reference"
         base_design = dict(solid=sorted(self.mount_ids | set(self.candidates)), hollow=[], s=0.0, original=True,
                            feasible=True, voids=[], filled_mm3=0.0)
         self.base = self.analyse(base_design, "solid")
@@ -274,6 +322,7 @@ class Run:
         self.log(f"  mass sweep over k = 0..{Nc}: {len(feas)} feasible hollow designs "
                  f"(s from {self.sweep[0]['s']:.3f} mm at k = 0); {time.time() - t0:.0f} s")
         # ---- search -----------------------------------------------------------------------------
+        self.stage = "search"
         budget = int(cfg["search"]["max_fe_evaluations"])
         evaluated = {}
 
@@ -406,9 +455,13 @@ class Run:
         if best is not None:
             row, d, met = best
             psi = self.psi_full(d)
-            m = self.grid.export_mesh(psi, os.path.join(out, "best_candidate.stl"))
-            self.best_mesh_info = dict(volume=float(m.volume), area=float(m.area), n_faces=int(len(m.faces)),
-                                       watertight=bool(m.is_watertight), bodies=int(len(m.split(only_watertight=False))))
+            from . import export                         # watertight multi-shell surface (dshell/export.py)
+            mi = export.export_design_mesh(psi, self.grid.h, self.grid.lo, os.path.join(out, "best_candidate.stl"),
+                                           float(self.cfg["manufacturing"]["void_min_mm3"]))
+            self.best_mesh_full = mi
+            self.best_mesh_info = dict(volume=mi["volume_mm3"], area=mi["area_mm2"], n_faces=mi["faces"],
+                                       watertight=mi["watertight"], bodies=mi["shells"], voids=mi["voids"],
+                                       volume_rel_error=mi.get("volume_rel_error"), passed=mi["passed"])
             self.slice_centre = self._slice_centre(d)
             arrays.update(self._slices(psi, "best"))
             arrays.update(self._theta_slices(d))
@@ -417,10 +470,14 @@ class Run:
             for k_, v_ in (met["cell"] or {}).items():
                 arrays[f"best_cell_{k_}"] = v_
         else:
-            self.best_mesh_info, self.escape = None, []
+            self.best_mesh_info, self.escape, self.best_mesh_full = None, [], None
         final = os.path.join(out, "final_design.stl")
+        self.final_mesh_info = None
         if accepted:
             shutil.copyfile(os.path.join(out, "best_candidate.stl"), final)
+            if self.best_mesh_full is not None:
+                from . import export
+                self.final_mesh_info = export.summary_block(self.best_mesh_full)
         else:
             shutil.copyfile(os.path.join(out, "original.stl"), final)
         if not hasattr(self, "slice_centre"):
@@ -476,9 +533,9 @@ class Run:
         """Suggested escape-hole positions: per enclosed void, wall points where the FE stress is lowest."""
         from scipy import ndimage
         from scipy.spatial import cKDTree
-        if d.get("original") or not d.get("voids"):
-            return []
         man = self.cfg["manufacturing"]
+        if d.get("original") or not d.get("voids") or int(man["escape_holes_per_void"]) <= 0:
+            return []
         g = self.grid
         void = psi > 0
         lab, _ = ndimage.label(void)
@@ -516,7 +573,7 @@ class Run:
     # ------------------------------------------------------------------------------------------
     def write_info(self, best, accepted):
         out = self.out
-        base = {k: v for k, v in self.base.items() if k not in ("cell", "per_region")}
+        base = {k: v for k, v in self.base.items() if k not in ("cell", "per_region", "_warm")}
         regions = []
         best_hollow = set(best[1]["hollow"]) if best else set()
         for r in self.seg.regions:
@@ -524,6 +581,11 @@ class Run:
             row["rank"] = self.order.index(r["id"]) + 1 if r["id"] in self.order else None
             row["best_candidate"] = "hollow" if r["id"] in best_hollow else "solid"
             row["final"] = ("hollow" if (accepted and r["id"] in best_hollow) else "solid")
+            if best and r["id"] in best_hollow:          # wall of the best candidate (per region, or the shared s)
+                w = best[1].get("walls")
+                row["wall_mm"] = float(w[r["id"]]) if w else float(best[1]["s"])
+            else:
+                row["wall_mm"] = None
             row["cx"], row["cy"], row["cz"] = r["centroid"]
             regions.append(row)
         util.write_csv(os.path.join(out, "regions.csv"), regions)
@@ -533,10 +595,10 @@ class Run:
         best_info = None
         if best:
             row, d, met = best
-            best_info = {k: v for k, v in met.items() if k not in ("cell",)}
+            best_info = {k: v for k, v in met.items() if k not in ("cell", "_warm")}
             best_info["per_region"] = met["per_region"]
-            best_info.update(s=d["s"], voids=d["voids"], filled_mm3=d["filled_mm3"], solid=d["solid"], hollow=d["hollow"],
-                             mesh=self.best_mesh_info, K_ratio=row["K_ratio"], P_ratio=row["P_ratio"], J=row["J"])
+            best_info.update(s=d["s"], walls=d.get("walls"), voids=d["voids"], filled_mm3=d["filled_mm3"], solid=d["solid"], hollow=d["hollow"],
+                             mesh=self.best_mesh_info, K_ratio=row.get("K_ratio"), P_ratio=row.get("P_ratio"), J=row.get("J"))
         info = dict(name=self.cfg["name"], provenance=self.prov, config=self.cfg,
                     geometry=dict(V0_brep_mm3=self.V0_brep, V0_field_mm3=self.V0_field,
                                   mass_g=self.V0_brep * self.cfg["material"]["density_g_cm3"] / 1000,
@@ -550,6 +612,12 @@ class Run:
                     segmentation=self.seg.info, rank_order=self.order, baseline=base,
                     baseline_per_region=self.base["per_region"], best=best_info, decision=self.decision,
                     escape_holes=self.escape, timings=self.timings, notes=self.notes)
+        info.update(wall_time_s=time.time() - self.t_start, peak_rss_GB=util.peak_rss_gb())
+        if getattr(self, "lw_info", None) is not None:
+            info["lightweight"] = self.lw_info
+        if getattr(self, "final_mesh_info", None) is not None:
+            info["final_mesh"] = self.final_mesh_info
+        util.write_csv(os.path.join(out, "history.csv"), self.history)
         util.write_json(os.path.join(out, "run_info.json"), info)
 
 

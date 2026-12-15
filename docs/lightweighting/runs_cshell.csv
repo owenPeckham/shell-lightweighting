@@ -1,0 +1,40 @@
+name,part,overrides
+default,cantilever,
+default,l_bracket,
+default,mbb,
+margin0,cantilever,requirements.margin=0
+margin0,l_bracket,requirements.margin=0
+margin0,mbb,requirements.margin=0
+margin005,cantilever,requirements.margin=0.05
+margin005,l_bracket,requirements.margin=0.05
+margin005,mbb,requirements.margin=0.05
+filt20,cantilever,"'filter.radius_mm=[2.667,2.0,2.5]'"
+filt20,l_bracket,"'filter.radius_mm=[2.667,2.0,2.5]'"
+filt20,mbb,"'filter.radius_mm=[2.667,2.0,2.5]'"
+filt45,cantilever,"'filter.radius_mm=[6.0,4.5,2.5]'"
+filt45,l_bracket,"'filter.radius_mm=[6.0,4.5,2.5]'"
+filt45,mbb,"'filter.radius_mm=[6.0,4.5,2.5]'"
+schedBonly,cantilever,"'grid.phases=[{""h_e"":0.4,""h_g"":0.1}]' 'filter.radius_mm=[3.0]' 'optimiser.max_iter=[80]' 'capacity.stress_p=[8]' 'capacity.softmin_beta=[12]'"
+schedBonly,l_bracket,"'grid.phases=[{""h_e"":0.4,""h_g"":0.1}]' 'filter.radius_mm=[3.0]' 'optimiser.max_iter=[80]' 'capacity.stress_p=[8]' 'capacity.softmin_beta=[12]'"
+schedBonly,mbb,"'grid.phases=[{""h_e"":0.4,""h_g"":0.1}]' 'filter.radius_mm=[3.0]' 'optimiser.max_iter=[80]' 'capacity.stress_p=[8]' 'capacity.softmin_beta=[12]'"
+caps2x,cantilever,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
+caps2x,l_bracket,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
+caps2x,mbb,"'optimiser.max_iter=[120,160,80]' growth.max_iters_per_step=50"
+uniformwall,cantilever,design.uniform_wall=true
+uniformwall,l_bracket,design.uniform_wall=true
+uniformwall,mbb,design.uniform_wall=true
+taper0,cantilever,design.taper_mm=0
+taper0,l_bracket,design.taper_mm=0
+taper0,mbb,design.taper_mm=0
+taper15,cantilever,design.taper_mm=1.5
+taper15,l_bracket,design.taper_mm=1.5
+taper15,mbb,design.taper_mm=1.5
+taper6,cantilever,design.taper_mm=6
+taper6,l_bracket,design.taper_mm=6
+taper6,mbb,design.taper_mm=6
+Pmode_dfamoff,cantilever,requirements.capacity=P
+Pmode_dfamoff,l_bracket,requirements.capacity=P
+Pmode_dfamoff,mbb,requirements.capacity=P
+dfamon,cantilever,manufacturing.t_min_mm=1.5 manufacturing.wall_bias_mm=0.2 manufacturing.void_min_mm=3.0 manufacturing.void_min_mm3=30 export.escape_holes=true
+dfamon,l_bracket,manufacturing.t_min_mm=1.5 manufacturing.wall_bias_mm=0.2 manufacturing.void_min_mm=3.0 manufacturing.void_min_mm3=30 export.escape_holes=true
+dfamon,mbb,manufacturing.t_min_mm=1.5 manufacturing.wall_bias_mm=0.2 manufacturing.void_min_mm=3.0 manufacturing.void_min_mm3=30 export.escape_holes=true

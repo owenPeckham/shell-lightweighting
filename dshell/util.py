@@ -138,3 +138,14 @@ def read_csv(path):
             except ValueError:
                 pass
     return rows
+
+
+def peak_rss_gb():
+    """Peak resident memory of this process in GB (None where the resource module is unavailable, e.g. Windows)."""
+    try:
+        import resource
+        import sys as _sys
+        v = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return v / 1e9 if _sys.platform == "darwin" else v / 1e6     # bytes on macOS, kB on Linux
+    except Exception:
+        return None

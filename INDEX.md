@@ -21,14 +21,14 @@ names in their text.
 | `INDEX.md` | This map |
 | `LICENSE` | Licence |
 | `ushell/` | Fusion 360 add-in: `ShellOptimisation.py`, `ShellOptimisation.manifest` (Fusion keys on these names), `resources/`, `logs/` |
-| `dshell/` | Discrete-region optimiser (Python package): `README.md`, `requirements.txt`, `cli.py`, `config.py`, `geometry.py` (STEP, tessellation), `segment.py`, `field.py`, `fe.py` (voxel FE), `mechanics.py`, `optimise.py`, `report.py`, `util.py` |
+| `dshell/` | Discrete-region optimiser (Python package): `README.md`, `requirements.txt`, `cli.py`, `config.py`, `geometry.py` (STEP, tessellation), `segment.py`, `field.py`, `fe.py` (voxel FE), `mechanics.py`, `optimise.py`, `lightweight.py` (default lightweight search), `buckling.py` (global linear buckling), `report.py`, `util.py`, `cluster/` (Slurm wrappers) |
 | `cshell/` | Continuous optimiser (Python package): `README.md`, `cluster/` (Slurm scripts), `cli.py`, `config.py`, `surface.py`, `band.py`, `design.py`, `objective.py`, `fe_twogrid.py` / `fe_sparse.py` / `fea.py` (FE), `mma.py`, `optimise.py`, `finalise.py`, `export.py`, `validate.py` / `bodyfit_gpu.py`, `report.py` (`collect.py`: legacy Stage 2) |
 | `examples/parts/` | The three Study 1 STEP parts: `Solid MBB.step`, `Solid Cantilever.step`, `Solid L-bracket.step` (shared by all optimisers) |
 | `examples/dshell/` | dshell configs (`mbb.json`, `cantilever.json`, `l_bracket.json`) and `runs/<part>/` results |
 | `examples/cshell/` | cshell configs (`mbb.json`, `cantilever.json`, `l_bracket.json`), `bench/` (B1–B3 benchmark parts + configs, `make_bench.py`), `runs/<part>/` results, `runs_escape_floor1/<part>/` (escape holes, all floors 1.00) |
 | `docs/cshell/` | cshell theory, status, validation, benchmarks, plans, research notes and Owen's reference FE code (details below) |
 | `feasibility/` | Feasibility prototype for variable thickness (scripts, results JSON, figures; `feasibility/README.md`) |
-| `tests/dshell/` | dshell tests (scripts: `test_basic.py`, `validate_tubes.py`, `validate_thin_wall.py`) |
+| `tests/dshell/` | dshell tests (`test_basic.py`, `test_buckling.py`, `test_lightweight.py`, `compare_runs.py`, `golden/` configs; scripts `validate_tubes.py`, `validate_thin_wall.py`) |
 | `tests/cshell/` | cshell pytest suite (CPU by default, `@pytest.mark.gpu` tests need CUDA) |
 
 ## Results and reports, per optimiser and part
@@ -50,10 +50,12 @@ names in their text.
   the exported design; results and known issues in `docs/cshell/STATUS.md` §5 (Stage 2 comparison:
   `docs/cshell/VALIDATION.md` V6).
 
-- **cshell lightweighting study** ([`docs/cshell/reports/lightweight_study.html`](docs/cshell/reports/lightweight_study.html), self-contained HTML): `objective.type = "lightweight"`,
-  mass savings 2.4–14.9 % on the three parts and 30–50 % on stocky demo parts. The code, the
-  `examples/cshell/runs_lightweight/` results and the demos are on draft PR #4 (branch `worktree-cshell-lightweight`)
-  and reach main when it is merged.
+### Reports (HTML, `docs/cshell/reports/`)
+
+| Report | Topic |
+| --- | --- |
+| [`lightweight_requirements.html`](docs/cshell/reports/lightweight_requirements.html) | Lightweighting at the thesis requirements (c ≤ c*, λ1 ≥ λ*): solid vs uniform shell vs dshell vs cshell on the three parts, sensitivities, ablations, modes, 3D views. Built by `docs/lightweighting/scripts/build_report.py` (rebuild: `sbatch docs/lightweighting/scripts/report_job.sh`); code on branch `study/lightweight-requirements`, on main |
+| [`lightweight_study.html`](docs/cshell/reports/lightweight_study.html) | Earlier cshell lightweighting study (P-based, PR #4, now merged): K/K0, P/P0 ≥ 1; savings 2.4–14.9 % on the three parts, 30–50 % on stocky demo parts |
 
 ## How to run
 

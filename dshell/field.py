@@ -182,29 +182,107 @@ class PartGrid:
         voids = [dict(label=int(i), volume_mm3=float(sizes[i - 1])) for i in enclosed if i not in small]
         return fill, voids, lab
 
-    def fe_fractions(self, psi):
-        """Solid fraction of each FE cell (k^3 block of fine cells) and the FE grid origin and size."""
-        k = self.k
+    def fe_fractions(self, psi, k=None):
+        """Solid fraction of each FE cell (k^3 block of fine cells, default k = fe_factor) and the FE grid origin and size."""
+        k = self.k if k is None else int(k)
         fr = self.fraction(psi)
         nx, ny, nz = (np.array(fr.shape) // k)
         vf = fr[:nx * k, :ny * k, :nz * k].reshape(nx, k, ny, k, nz, k).mean((1, 3, 5), dtype=np.float64)
         origin = self.lo - 0.5 * self.h        # fine values are cell-centred samples
         return vf.astype(np.float32), origin, k * self.h
 
-    def fe_cell_labels(self, label_ext_c, cell_ijk):
+    def fe_psi_mean(self, psi, k=None):
+        """Mean of psi over each FE cell's k^3 block of fine samples (= psi at the cell centre for a linear psi)."""
+        k = self.k if k is None else int(k)
+        nx, ny, nz = (np.array(psi.shape) // k)
+        return psi[:nx * k, :ny * k, :nz * k].reshape(nx, k, ny, k, nz, k).mean((1, 3, 5), dtype=np.float64)
+
+    def fe_fractions_ramp(self, psi, k=None):
+        """Smooth partial-volume FE cells (lightweight mode, PLAN §13 C1): vf_e = clip(1/2 - psi_e / H, 0, 1), a linear
+        ramp of the level set across the FE cell of size H = k h, with psi_e the block mean of psi (fe_psi_mean).
+        Piecewise linear in psi_e (two kinks, at vf = 0 and 1), so V, c and lambda1 are differentiable in the walls.
+        For k = 1 it equals the fine fraction (fe_fractions); for k > 1 it replaces the mean of the k^3 sub-cell
+        fractions (8 kinks per cell)."""
+        k = self.k if k is None else int(k)
+        pm = self.fe_psi_mean(psi, k)
+        vf = np.clip(0.5 - pm / (k * self.h), 0.0, 1.0)
+        return vf.astype(np.float32), self.lo - 0.5 * self.h, k * self.h
+
+    # --- per-region walls (PLAN §13 C1) ----------------------------------------------------------
+    def region_weights_active(self, label_ext_c, hollow_ids, transition_mm, mount_zone_c=None, mount_mask_c=None):
+        """Wall weights w_r(x) of the hollow regions on the active subset, with the blur of design_fields:
+
+            d(x) = sum_r s_r w_r(x),   w_r = G_l * (1[label = r] (1 - mount_zone)),   w_r = 0 on the mounts,
+
+        so with s_r = s for every r, d = s (1 - theta) of design_fields (the shared wall; the Gaussian blur is linear).
+        Each w_r is blurred on a crop of the region's bounding box padded by the filter radius (exact: the support of
+        the input lies inside the crop and the truncated kernel reaches no further than the pad).
+        Returns a list (one per hollow id) of (positions in the active subset int64, weights float32)."""
+        sig = transition_mm / self.h / 2.0
+        rad = int(4.0 * sig + 0.5) + 1                       # scipy's truncate = 4.0 kernel radius (+1 safety)
+        lab = self.coarse_to_fine(label_ext_c)
+        mz = self.coarse_to_fine(mount_zone_c) if mount_zone_c is not None else None
+        mm = self.coarse_to_fine(mount_mask_c) if mount_mask_c is not None else None
+        shp = np.array(self.shape)
+        out = []
+        for rid in hollow_ids:
+            ind = lab == rid
+            if mz is not None:
+                ind &= ~mz
+            nz = np.argwhere(ind)
+            if len(nz) == 0:
+                out.append((np.zeros(0, np.int64), np.zeros(0, np.float32)))
+                continue
+            lo = np.maximum(nz.min(0) - rad, 0)
+            hi = np.minimum(nz.max(0) + rad + 1, shp)
+            sl = tuple(slice(int(a), int(b)) for a, b in zip(lo, hi))
+            w = ndimage.gaussian_filter(ind[sl].astype(np.float32), sig)
+            if mm is not None:
+                w[mm[sl]] = 0.0
+            loc = np.argwhere(w > 0)
+            vals = w[tuple(loc.T)]
+            flat = np.ravel_multi_index((loc + lo).T, self.shape)
+            pos = np.searchsorted(self.active, flat)
+            pos = np.clip(pos, 0, len(self.active) - 1)
+            hit = self.active[pos] == flat
+            out.append((pos[hit].astype(np.int64), vals[hit].astype(np.float32)))
+            del ind, w
+        return out
+
+    def offset_active(self, weights, walls):
+        """d(x) = sum_r s_r w_r(x) on the active subset."""
+        d = np.zeros(len(self.active), np.float64)
+        for (pos, w), s in zip(weights, walls):
+            d[pos] += float(s) * w.astype(np.float64)          # positions are unique within one region
+        return d.astype(np.float32)
+
+    def psi_active_walls(self, theta_a, rin_a, d_a, forced_a=None):
+        out = np.maximum(self.phi_a - d_a, -self.phi_a - theta_a * rin_a)
+        if forced_a is not None and forced_a.any():
+            out[forced_a] = np.minimum(out[forced_a], -self.h)
+        return out
+
+    def fe_cell_labels(self, label_ext_c, cell_ijk, k=None):
         """Region label at each FE cell centre."""
-        k = self.k
+        k = self.k if k is None else int(k)
         centre_fine = cell_ijk * k + k // 2
         cc = [self.ix[i][np.clip(centre_fine[:, i], 0, self.shape[i] - 1)] for i in range(3)]
         return label_ext_c[cc[0], cc[1], cc[2]]
 
-    def export_mesh(self, psi, path=None, step=1):
-        """Marching-cubes surface of psi = 0 (optionally subsampled by `step`)."""
-        from skimage.measure import marching_cubes
+    def export_mesh(self, psi, path=None, step=1, watertight=True, min_volume=0.5):
+        """Surface of psi = 0 as a trimesh (optionally subsampled by `step`). watertight (default): closed, manifold,
+        oriented multi-shell surface of dshell.export (shells below min_volume mm3 dropped); else the raw
+        marching-cubes surface (open at the grid boundary, non-manifold where iso-values are exactly 0)."""
         import trimesh
         a = psi[::step, ::step, ::step]
-        v, f, _, _ = marching_cubes(-a, 0.0, spacing=(self.h * step,) * 3)
-        m = trimesh.Trimesh(v + self.lo, f[:, ::-1], process=True)
+        if watertight:
+            from .export import watertight_mesh
+            V, F, _ = watertight_mesh(a, self.h * step, self.lo, min_volume)
+            m = trimesh.Trimesh(V, F, process=False)
+        else:
+            from skimage.measure import marching_cubes
+            v, f, _, _ = marching_cubes(-a, 0.0, spacing=(self.h * step,) * 3)
+            m = trimesh.Trimesh(v + self.lo, f[:, ::-1], process=True)
         if path:
             m.export(path)
         return m

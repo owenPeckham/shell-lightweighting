@@ -3,7 +3,7 @@
 #SBATCH --job-name=cshell_cpu_test
 #SBATCH --cpus-per-task=72
 #SBATCH --mem=16G
-#SBATCH --time=00:30:00
+#SBATCH --time=01:30:00   # full suite > 30 min on 72 Grace cores (2026-12-14)
 #SBATCH --output=logs/%x_%j.out
 set -euo pipefail
 source cshell/cluster/env.sh; trap 'rm -rf "$TMPDIR"' EXIT

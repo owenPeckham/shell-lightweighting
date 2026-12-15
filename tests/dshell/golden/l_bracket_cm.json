@@ -1,0 +1,12 @@
+{
+  "_comment": "constant_mass regression guard on the full L-bracket (old DfAM values pinned; PLAN R5)",
+  "name": "L-bracket_cm",
+  "step_file": "../../../examples/parts/Solid L-bracket.step",
+  "output_dir": "../../../runs_dshell/LWR_golden",
+  "supports": [{"type": "cylinder", "radius": 4.26, "tol": 0.05}],
+  "loads": [{"faces": {"type": "plane", "normal": [0, 0, 1], "box": {"x": [-15, 20]}, "extreme": true},
+             "force_N": [0, 0, -200]}],
+  "manufacturing": {"t_min_mm": 1.5, "wall_bias_mm": 0.2, "void_min_mm3": 30.0, "escape_holes_per_void": 2},
+  "objective": {"type": "constant_mass"},
+  "report": {"enabled": false}
+}

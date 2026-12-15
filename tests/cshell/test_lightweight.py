@@ -1,4 +1,4 @@
-"""PLAN_lightweight: objective.type = "lightweight" (default) minimises V/V0 subject to K/K0 ≥ m_K, P/P0 ≥ m_P.
+"""Lightweight mode (default; docs/lightweighting/PLAN.md): minimise V/V0 s.t. c ≤ c*/(1+m), λ1 ≥ (1+m)λ*.
 
 CPU: settings and floors, config validation, growth best-boundary rule, decision rule, export target, start table,
 finalise wiring (mocked evaluate/export). GPU: gradient of f0 = V/V0 against central differences, a short lightweight
@@ -30,8 +30,8 @@ def test_settings_lightweight_constraints():
     assert config.is_lightweight(c) and config.floors(c) == (1.02, 1.02)
     c["objective"].update(w_capacity=0.0, floors_as_constraints=False)   # weighted-only keys do not matter
     st = PhaseModel.settings(SimpleNamespace(ctx=SimpleNamespace(cfg=c), phase=0), 0.0)
-    assert st.objective == "weighted" and st.constraints == ("floor_K", "floor_P")
-    assert st.w_P > 0 and st.buckling                                    # capacity (strength + buckling) evaluated
+    assert st.objective == "weighted" and st.constraints == ("floor_K", "floor_L")   # c ≤ c*/(1+m), λ1 ≥ (1+m)λ*
+    assert st.w_P > 0 and st.buckling                                    # buckling evaluated (stress reported)
     c["objective"].update(type="weighted", w_capacity=0.5, floors_as_constraints=True)
     assert config.floors(c) == (0.85, 0.85) and not config.is_lightweight(c)
 
@@ -40,10 +40,15 @@ def test_config_validation():
     c = copy.deepcopy(config.DEFAULTS)
     c.update(step_file="x.step", supports=[{"type": "plane"}], loads=[{"faces": {}, "force_N": [0, 0, 1]}])
     config.validate(c)
-    c["objective"]["lw_margin_capacity"] = 0.0
+    c["objective"]["lw_margin_capacity"] = 1.02                         # replaced by requirements.margin
     with pytest.raises(ValueError):
         config.validate(c)
-    c["objective"].update(lw_margin_capacity=1.02, type="lightest")
+    del c["objective"]["lw_margin_capacity"]
+    c["requirements"]["lambda_star"] = -1.0
+    with pytest.raises(ValueError):
+        config.validate(c)
+    c["requirements"]["lambda_star"] = None
+    c["objective"].update(type="lightest")
     with pytest.raises(ValueError):
         config.validate(c)
 
@@ -61,11 +66,11 @@ def test_boundary_better():
 
 
 def test_decide_lightweight():
-    op = dict(objective="lightweight", J=0.3, K_K0=1.01, P_P0=1.005, feasible=True)
-    sh = dict(objective="lightweight", J=0.29, K_K0=1.003, P_P0=1.001, feasible=True)
+    op = dict(objective="lightweight", J=0.3, c_ratio=0.99, lam1_ratio=1.005, feasible=True)
+    sh = dict(objective="lightweight", J=0.29, c_ratio=0.997, lam1_ratio=1.001, feasible=True)
     acc, why = fin.decide(op, sh, True, "", 0.0)
-    assert acc and "mass saving 30.0%" in why
-    assert not fin.decide(op, dict(sh, P_P0=0.99, feasible=False), True, "", 0.0)[0]
+    assert acc and "mass saving 30.0%" in why and "λ1/λ*" in why
+    assert not fin.decide(op, dict(sh, lam1_ratio=0.99, feasible=False), True, "", 0.0)[0]
     assert not fin.decide(dict(op, feasible=False), sh, True, "", 0.0)[0]
     acc, why = fin.decide(dict(op, J=-0.01), sh, True, "", 0.0)
     assert not acc and "no mass saving" in why
@@ -130,8 +135,8 @@ def test_finalise_lightweight_targets_v_opt(tmp_path, monkeypatch):
 
     def ev(ctx, xi, phase, shift=None, D_comp=None, **kw):
         return dict(objective="lightweight", J=0.35, K_K0=1.015, P_P0=1.004, lamB_ratio=1.2, sig_ratio=0.95,
-                    mass_err=-0.35, V_V0=0.65, feasible=True, floors=dict(K=True, P=True), floor_K=1.0,
-                    floor_P=1.0, governing="strength")
+                    mass_err=-0.35, V_V0=0.65, feasible=True, floors=dict(c=True, lam1=True), c_ratio=0.985,
+                    lam1_ratio=1.01, governing="strength")
 
     monkeypatch.setattr(cex, "vertex_fields", vertex_fields)
     monkeypatch.setattr(cex, "export_design_gpu", export_design_gpu)
@@ -208,9 +213,11 @@ def test_lightweight_evaluate_and_export_target(lw_run, tmp_path):
     ctx, cfg, out, res, hist = lw_run
     dsg = load_design(str(out))
     r = evaluate(ctx, dsg["xi"], 0, hollow=dsg["hollow"], D_comp=dsg["D_comp"])
-    assert r["objective"] == "lightweight" and set(r["floors"]) == {"K", "P"}
+    assert r["objective"] == "lightweight" and set(r["floors"]) == {"c", "lam1"}
     assert r["J"] == pytest.approx(1 - r["V_V0"]) and r["V_V0"] == pytest.approx(1 + r["mass_err"])
-    assert r["feasible"] == (r["K_K0"] >= 1.0 and r["P_P0"] >= 1.0)
+    assert r["feasible"] == (r["c_ratio"] <= 1.0 and r["lam1_ratio"] >= 1.0)
+    assert r["c_star_mode"] == r["lam_star_mode"] == "relative" and r["c_star"] == pytest.approx(r["C0"])
+    assert r["lam1"] >= r["lam_star"] * r["lam1_ratio"] * (1 - 1e-12) and np.isfinite(r["yield_factor"])
     h_g = float(cfg["grid"]["phases"][-1]["h_g"])
     f = vertex_fields_final(ctx, dsg["xi"], h_g, dsg["D_comp"], dsg["hollow"])
     ex = cex.export_design_gpu(ctx, dsg["xi"], str(tmp_path), dsg["D_comp"], name="t", h_g=h_g, fields=f,

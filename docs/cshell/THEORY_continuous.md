@@ -301,6 +301,20 @@ The second term is zero when the band covers the interior. Sum in float64. V₀ 
 
 ---
 
+### 3.11 Ablation switches: uniform wall and taper length (docs/lightweighting/PLAN.md §11 A2)
+
+**Uniform wall (`design.uniform_wall`).** Two scalars replace the per-vertex fields on U = non-passive ∩ H: a uniform outward offset d_u and a uniform inner offset a_u (mm), so the wall w = d + a is uniform wherever d is not clearance-limited. dshell's uniform shell (d = s, a = 0) is the case a_u = 0. Outward growth is essential: with d = 0 the design can only remove material from inside the solid, and since compliance is monotone in material removal, c ≤ c₀/(1+m) with relative requirements is infeasible for every hollow design (first production runs returned the solid). The filter is the identity, so neither field is smeared. The design is still stored as the per-vertex ξ of §3.4, so checkpoints, export and finalise rebuild it with the unchanged chain:
+
+$$\xi^d_i = \tau_{a,i}\min(d_u/d^{hi}_i,\,1) \;\Rightarrow\; d_i = \min(d_u, d^{hi}_i)\,\tau_{a,i}\,\tau_{d,i}, \qquad a_i\big(\tilde\xi^a_i,\ a^{lo}(d_i)\big) = a_u,$$
+
+with ξᵃ_i found per vertex by bisection on [0, ξ_c]. a_i(ξ̃) (open branch, then the closure band to a^{cl}, §3.8) is continuous and non-decreasing from a^{lo}(d_i) at ξ̃ = 0 to a^{cl}_i at ξ̃ = ξ_c, so the root is unique. Hence a = a_u exactly on every open vertex away from the solid-to-hollow taper (τ < 1) and the closure skirt, which only raises a towards a^{cl} next to closed regions. Where a_u < a^{lo}(d_i) the D1 bound holds the wall at w ≈ max(d + a_u, t_min) (ξᵃ = 0); where a_u ≥ a^{cl}_i the vertex is closed (ξᵃ = 1), and so it is for the export's closure rule too. The hollow-set taper τ_a also multiplies d, so d tapers to 0 where the void tapers shut and outside H. The reduced gradient is ∂R/∂(d_u, a_u) = Jᵀ ∂R/∂ξ, with
+
+$$\frac{\partial\xi^d_i}{\partial d_u} = \frac{\tau_{a,i}}{d^{hi}_i}\ (d_u < d^{hi}_i), \qquad \frac{\partial\xi^a_i}{\partial a_u} = \Big(\frac{\partial a_i}{\partial\tilde\xi}\Big)^{-1}, \qquad \frac{\partial\xi^a_i}{\partial d_u} = -\Big(\frac{\partial a_i}{\partial\tilde\xi}\Big)^{-1}\frac{\partial a_i}{\partial a^{lo}}\,\frac{\partial a^{lo}}{\partial d}\,\frac{\partial d_i}{\partial d_u}$$
+
+(the last term keeps a = a_u while d moves a^{lo}(d); all are 0 where the vertex is clamped or closed). MMA works on s = (d_u/d_top, a_u/a_top) ∈ [0,1]², with d_top = max d^{hi} and a_top = max a^{cl} over non-passive vertices. Both are independent of H, so s keeps its meaning while H grows. There is no outward-extent extension (§3.5) in this mode: d is global, so doubling D_comp would re-band the whole part (MBB: 36 → 178 M cells in phase A and a host out-of-memory in phase B), so d_u ≤ d^{hi} ≤ D_comp = `design.outward_extent_initial_mm` (4 mm; raise it to allow a thicker outward shell). The solid start is d_u = 0, a_u = max r_MA over non-passive vertices (no void; a zero-thickness void at the thickest section keeps ∂V/∂a_u ≠ 0). When H grows, the new vertices of U take the current (d_u, a_u). The mode needs the solid start and the lightweight objective (no mass restoration). d_u, a_u and w are written to `history.csv` (`wall_d`, `wall_a`, `wall_w`), the design npz and `summary.json` (`opt.uniform_wall`). With d^{hi} = 0 everywhere (`allow_outward` false) the export's outward mass correction has no lever and keeps δ = 0.
+
+**Taper length (`design.taper_mm`).** τ_d and τ_a ramp from 0 to 1 as S(dist/L) over the surface distance from the passive (or closed) set. L = r_f of the phase by default (`null`), L = 0 is the hard 0/1 step (identical to `design.taper = false`), and L > 0 fixes the ramp length independently of the filter radius.
+
 ## 4. Mechanics model
 
 ### 4.1 Finite-element discretisation
@@ -438,7 +452,7 @@ The eigen-analysis captures, in one model:
 - frame sway modes, which vshell could not see;
 - **local shell modes of thin walls** (F3), provided the wall is resolved. 0.4 mm is the minimum and 0.2 mm is preferred. Check the convergence of λ_b with h_e on the benchmark tubes (§11).
 
-Optionally, classify each retained mode as global or local. A local mode puts more than 50 % of its modal strain energy in elements within 3 t_min of a void wall and has short-wavelength cross-sectional distortion. Local modes can get the NASA SP-8007 knock-down, γ = 1 − 0.901(1 − e^{−√(r/t)/16}), and global modes κ_b = 1. Ship the uniform κ_b first.
+Optionally, classify each retained mode as global or local. A local mode puts more than 50 % of its modal strain energy in elements within 3 t_min of a void wall and has short-wavelength cross-sectional distortion. *(As built, report tag: the distortion part alone, measured as the share D of the mode not explained by rigid motion of each strut cross-section, local iff D > 0.3; §9 item 8.)* Local modes can get the NASA SP-8007 knock-down, γ = 1 − 0.901(1 − e^{−√(r/t)/16}), and global modes κ_b = 1. Ship the uniform κ_b first.
 
 **(d) Capacity.**
 
@@ -546,6 +560,21 @@ Otherwise `final_design.stl` is the original part and the report states the reas
 4. the cshell result.
 
 ---
+
+### 5.5 Lightweight mode at the requirements (default since 2026-12-14; `docs/lightweighting/PLAN.md`)
+
+The default `objective.type = "lightweight"` replaces the constant-mass problem of §5.1–5.4 by
+
+$$\min_{\xi}\; V(\xi)/V_0 \quad\text{s.t.}\quad g_c = \ln\frac{C}{c^*} + \ln(1+m) \le 0, \qquad g_\lambda = \ln(1+m) + \ln\lambda^* + \ln(\gamma\,\tilde\mu) \le 0,$$
+
+with no mass restoration (§7.2 is skipped) and no strength constraint. Here C = fᵀu, and λ₁ is the lowest positive linear buckling factor with no knock-down (κ_b = 1). The margin m is `requirements.margin` (0.02). By default the references are relative: c\* = C₀ and λ\* = λ₁,₀ of the solid, evaluated by the same pipeline on the same grid (each phase grid and the shifted grid has its own). `requirements.c_star_Nmm` and `lambda_star` set absolute values instead.
+
+**λ₁ constraint.** μ̃ = (Σ_j μ_j⁸)^{1/8} over the retained positive modes (§4.4(c)) is smooth but over-estimates μ₁ = 1/λ₁ by up to n^{1/8} when modes cluster. The normaliser γ = μ₁/μ̃ is taken from the previous iterate, geometrically damped by `requirements.lambda1_damping`, and held fixed in the gradient, so ∂g_λ = ∂μ̃/μ̃ (one adjoint, §6.4). γ μ̃ → μ₁ as the design settles. This is the eigenvalue analogue of the adaptive stress normalisation of §4.4(b).
+
+**Acceptance.** C ≤ c\* and λ₁ ≥ λ\* with m = 0 on the optimisation grid and on the ½h_e-shifted grid (exact λ₁ from the eigensolver), a positive mass saving 1 − V/V₀ > 0, and a mass-matched watertight export targeting V_opt. Otherwise the solid is kept with the reason. Stress is reported only, as λ_Y = σ_y/σ̄ and λ_S = σ_UTS/σ̄ (σ̄ = the 0.995 von Mises quantile, §4.4(b); PA11 σ_y 36.6 MPa, σ_UTS 48.3 MPa). `requirements.capacity = "P"` restores the earlier P/P₀ ≥ 1+m constraint (soft-min of strength and buckling, PLAN_lightweight), for comparison runs only.
+
+**DfAM defaults.** All DfAM features are off: no escape holes, no wall bias, no keep-outs, and v_min 0.8 mm (2 elements). The minimum wall t_min = 1.2 mm is a resolution floor, 3 elements of the finest analysis grid (h_e 0.4 mm). The printability values (1.5 mm, 0.2 mm, 3 mm, escape holes) remain available behind their keys.
+
 
 ## 6. Sensitivities
 
@@ -802,7 +831,21 @@ Pages:
 5. **Sections.** Three orthogonal cuts through the largest joint and the most-changed strut, original against final.
 6. **Convergence.** J, C/C₀, λ_s, λ_b, V/V₀ − 1, G_s and max|Δξ| against iteration. Phases shaded, all starts overlaid.
 7. **Stress.** Material von Mises, solid against final, two views. Histogram against σ_f.
-8. **Buckling.** First three mode shapes, solid against final, with λ and global/local tags.
+8. **Buckling.** First three mode shapes, solid against final, with λ and global/local tags. *Implemented (2026-12-14)
+   as report page `buckling_modes` (after capacity; `plots/06b_buckling_modes.png`) from `modes.npz` / `modes.json`
+   (`cshell/modes.py`, `python -m cshell modes <run_dir>`): the final phase's model on the optimisation grid, as in
+   `optimise.evaluate`, with eig_tol ≤ 10⁻⁴; surface points of the material deformed by φ_j and coloured by |φ_j|.
+   Tag (rule `modetag/1`, Owen 2026-12-14; `dshell/modetag.py`, shared with dshell): the cross-section distortion of
+   §4.4(c). Elements map to the dshell segmentation of the same part (nearest segmentation cell; `--seg` or
+   `$CSHELL_MODETAG_SEG`); a rigid motion a + θ × (x − x̄) is fitted (ρ-weighted least squares) to the element-mean φ in
+   each strut cross-section (one element thick, along the skeleton) and in each joint and mount; D_R = share of region
+   R's ρ-weighted Σ|φ|² not explained by it; D = Σ_R e_R D_R, e_R = R's share of ΣU_e, U_e = ½ φ_eᵀK_eφ_e. local iff
+   D > 0.3, else global (calibration in `tests/dshell/test_modetag.py`: Euler column and slender tube D = 0.000, short
+   tube wall buckling D ≥ 0.54); BC if > 50 % lies within exclude_bc_mm of a clamped node. E_v (share of ΣU_e within
+   3·t_min of an interior void, ρ0 − ρ > 0.5) and V_v (ρ-weighted material share there) are still reported; the former
+   tag (local iff E_v > 0.5 and E_v ≥ 1.5·V_v; `tag_energy`) is used, with a warning, when no segmentation is given. The
+   energy location cannot separate a strut bow from wall buckling in a thin-walled strut, where all material is near
+   the void.*
 9. **Optimality diagnostic.** W̄ on the free surfaces against Λ/2 (§5.3): a scatter and a surface map.
 10. **Capacity and decision robustness.** λ_s, λ_b and soft-min per load case. Decision re-scored over κ_b ∈ {0.6, 0.7, 0.85, 1.0} and σ_f ∈ {−20 %, …, +20 %}, which needs no new FE because λ_b ∝ κ_b and λ_s ∝ σ_f. Also written to `sensitivity.csv`.
 11. **Resolution check.** J and the ratios at every resolution of §5.4 (grid shift, coarser, and finer if run).

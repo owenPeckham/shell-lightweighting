@@ -10,6 +10,8 @@
                                                                 summary.json, report (cshell.finalise)
     python -m cshell collect <run_dir> [--allow-incomplete] [--no-validate]   legacy multi-start collect (Stage 2)
     python -m cshell report  <run_dir>                          report.pdf (cshell.report.build)
+    python -m cshell modes   <run_dir> [--n 3] [--eig-tol 1e-4]   buckling modes 1..n of the solid and the final design
+                                                                with global/local/BC tags -> modes.npz, modes.json (GPU)
     python -m cshell bench   [B1|B2|B3|all] [--set ...] [--no-finalise]      Appendix B benchmarks: run + finalise
 
 `run` exit codes: 0 done, 3 paused by --max-hours (resume with --resume <run_dir>). With $CSHELL_RUNDIR_FILE set, the
@@ -93,6 +95,13 @@ def cmd_report(a):
     return 0
 
 
+def cmd_modes(a):
+    """Exit 0, or 4 when λ1 (modes) and summary.json's λ1 differ by more than --rel-tol (modes.json check)."""
+    from .modes import extract
+    J = extract(a.run_dir, n=a.n, eig_tol=a.eig_tol, max_points=a.max_points, rel_tol=a.rel_tol, seg=a.seg)
+    return 4 if J["check"].get("consistent") is False else 0
+
+
 def cmd_setup(a):
     """Context and, per phase, the band, P, BCs and the solid's FE active set: prints sizes and a memory plan."""
     import numpy as np
@@ -174,6 +183,16 @@ def main(argv=None):
     rp = sub.add_parser("report", help="report.pdf from a run directory")
     rp.add_argument("run_dir")
     rp.set_defaults(fn=cmd_report)
+    mo = sub.add_parser("modes", help="buckling modes of the solid and final design (modes.npz/json, report page)")
+    mo.add_argument("run_dir")
+    mo.add_argument("--n", type=int, default=3, help="modes per case (default 3)")
+    mo.add_argument("--eig-tol", type=float, default=1e-4, help="eigen residual tolerance (min with capacity.eig_tol)")
+    mo.add_argument("--max-points", type=int, default=150000, help="surface points stored per case")
+    mo.add_argument("--rel-tol", type=float, default=1e-3, help="λ1 consistency tolerance against summary.json")
+    mo.add_argument("--seg", default=None, help="dshell run dir (or root of <part>/ dirs) with the part's segmentation "
+                                                "for the cross-section distortion tag (default $CSHELL_MODETAG_SEG; "
+                                                "none: former energy tag)")
+    mo.set_defaults(fn=cmd_modes)
     s = sub.add_parser("setup", help="build geometry, bands and P; print DOF and memory plan")
     s.add_argument("config")
     s.add_argument("--set", nargs="*")
