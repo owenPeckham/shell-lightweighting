@@ -79,7 +79,9 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   (element-mean φ, U_e, element volume; strut sections of the segmentation cell size). Segmentation per part from
   `examples/dshell/runs/<Part>` @ 7f2cec1 (copied to `$WORK/…/abaqus/seg/`): same region ids, kinds and volumes (±1 mm³)
   as the current rw2_default regions.csv (L-bracket 19, MBB 36 regions; Cantilever not cross-checkable). The energy tag
-  (E_v, V_v; brief / PLAN §12 B1), BC share and the thesis L5 type are reported beside it.
+  (E_v, V_v; brief / PLAN §12 B1), BC share and the thesis L5 type are reported beside it. Caveat (Isambard 01:28,
+  open question for Owen on the study branch): one rigid fit per joint reads joint bending as distortion (dshell
+  L-bracket modes 1–2 D 0.48/0.30 vs 0.19 per slice); D is stored per mode so a rule change needs no Abaqus rerun.
 
 - S1 first solid [measured, 20878267_8]: solidstl_lbracket_s1 (bundle STL) 208 834 C3D10, all gates pass, pad
   799.97 mm², 12 min. The gmsh-tessellated STEP solids (`solid_*`) are the slow ones (sliver triangles).
