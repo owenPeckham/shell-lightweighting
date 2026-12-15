@@ -323,6 +323,12 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   Feeder now: ≤ 1.1 M nodes 1 h on `test`; ≤ 2.5 M 28 GB per M + 8; above that in-core 49 GB per M; time ~2× need, doubled
   on retry; at most 3 pending jobs over 100 GB. Queued jobs resized in place.
 
+- S5 "min" [measured, 20897411 failed 23:18]: Abaqus's Lanczos refuses distributing couplings in *BUCKLE (chapter4's min
+  was static only), so all `_min` decks use the subspace solver (lowest 10 modes, Buckle first). "max" keeps Lanczos.
+- cshell Cantilever s1 (subspace) cut to 76 GB / 8 h so it can start tonight (estimate 00:24 instead of 14:13 UTC); s667
+  stays in-core (180 GB / 7 h, estimate 10:38, 16 Dec). An in-core Buckle solve at 1.47 M nodes took 70 min.
+- All five D19 reruns solved 23:03; dshell L-bracket s444 released and queued (20897337).
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
