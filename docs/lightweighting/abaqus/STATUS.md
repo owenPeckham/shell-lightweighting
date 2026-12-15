@@ -48,7 +48,14 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 | solid (STL) Cantilever s1 | 160.1 | 3.177 | 63.36 | 1 | 1 | – | **+0.22 %, −0.41 %** |
 | solid (STL) L-bracket s1 | 845.7 | 10.28 | 43.62 | 1 | 1 | – | **+0.14 %, −0.39 %** |
 | uniform shell L-bracket s1 | 826.8 | 16.82 (global, BC) | 42.23 | **0.9776** | **1.636** | 0.9809, 1.6287 | – |
-Same-pipeline solid vs thesis: **gate passed** for Cantilever and L-bracket (≤ 5 %; actual < 0.5 %). MBB pending.
+| solid (STL) MBB s1 | 63.23 | 11.89 | 88.62 | 1 | 1 | – | **+0.29 %, −1.93 %** (vs 12.12; −5.9 % vs D25 12.63) |
+
+**S4 solid gate PASSED for all three parts** (brief §5: ≤ 5 % in c and λ₁ vs thesis). MBB λ₁ −1.9 % matches chapter4's A5
+pipeline on the Fusion STEP (11.956, −1.35 %, attributed there to the mesh family in frictionless-contact buckling).
+**Mesh convergence, solids** (s667 vs s1): c +0.14 / +0.05 / +0.04 %, λ₁ −0.08 / −0.08 / +0.20 % (Cantilever /
+L-bracket / MBB) → < 2 %, no third level. σ̄ (sphere D = h_TO, MPa) s1 / s667 vs thesis: 7.65 / 7.69 vs 7.551,
+31.11 / 31.17 vs 30.919, 3.77 / 4.09 vs 3.753 (MBB σ̄ +8.6 % between meshes: reported, not a gate). ΣRF_z = 200.0 N
+in every solid run; every solid mode global (distortion D ≤ 0.04).
 Uniform shell L-bracket meets both requirements under the thesis BCs (mass −3.19 %; tool −3.18 %).
 D9 check (same mesh, Static-first vs buckle-first): 4 of the first 5 λ agree to ≤ 0.02 %; Static-first has an extra
 mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on λ₁ 0.3 %, inside the 2 % mesh tolerance.
