@@ -21,8 +21,10 @@ Submission order (feeder `priority()`): (1) cshell Cantilever s667 and the s1 su
    progress). S0 20878173 + S1 20878174 (dshell-rw2_default L-bracket/MBB, 2 scales) → S3–S6 with the rest.
 4. S4 solid vs thesis gate (5 %), mesh convergence (2 %), then S6 Riks for solid + cshell.
 
-**CURRENT licence shares (Owen, approved in this session, 15 Dec ~23:00 UTC; replaces 800 / 578 / 467 below and the
-bluepebble skill's 1,200 hard limit):** total over all of Owen's Abaqus jobs **1,600**; this study **1,156** until
+**CURRENT licence shares (Owen, approved in this session, 15 Dec ~23:00 UTC). TEMPORARY, until 07:00 GMT 16 Dec, then
+back to 800 total / 578 / 467 (Owen's words, relayed: "Set the Abaqus license cap back from 1,600 to normal after 7am on
+16th December"; the bluepebble skill stays unchanged). The feeder switches by itself, cancels its own queued jobs over
+the normal shares at 07:00, and before that exceeds them only with jobs whose time limit ends by 07:00:** total over all of Owen's Abaqus jobs **1,600**; this study **1,156** until
 ABAQUS_DONE, then **934**. Others: 444 (prerun + pf_*), then 666 (pf_*). Pool at the change: 3,111 of 5,600 QXT free.
 The feeder pauses submissions while the pool has < 15 % free; if RSE emails, cut back as the skill says.
 

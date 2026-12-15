@@ -155,6 +155,25 @@ def release_after_d19(tag='dshell-rw2_default_lbracket_s444'):
         log('released %s: all %d D19 reruns solved' % (tag, len(bk)))
 
 
+def trim_pending(cap, total):
+    """After the temporary raise: cancel this study's own PENDING Abaqus jobs, lowest priority first, until the study and
+    the total fit their caps. Running jobs are left alone. A cancelled row goes back on the list (attempt not counted)."""
+    byid = {}
+    for r in rows():
+        f = os.path.join(RUNS, r['tag'], 'abq_QUEUED')
+        if os.path.exists(f):
+            byid[open(f).read().strip()] = r['tag']
+    pend = [x.split('_')[0] for x in sh("squeue -u $USER -h -n lw_abq -t PD -o '%i'").split()]
+    for jid in sorted((j for j in pend if j in byid), key=lambda j: priority(byid[j]), reverse=True):
+        held, p, hl, pl = tokens()
+        if held + p <= total and hl + pl <= cap:
+            return
+        tag = byid[jid]; sh('scancel -t PENDING %s' % jid); time.sleep(2)
+        n = attempts(tag, 'abq')
+        open(os.path.join(RUNS, tag, 'abq_ATTEMPTS'), 'w').write(str(max(0, n - 1)))
+        log('trim: cancelled queued %s (%s) to return to %d / %d tokens' % (tag, jid, cap, total))
+
+
 WAITING = set()
 POOL = {'low': False}
 
@@ -338,6 +357,9 @@ def main():
     ap.add_argument('--total-cap', type=int, default=800, help='all Abaqus jobs of the user together (rule 7)')
     ap.add_argument('--restore-when', default=None, help='when this file exists, the study cap returns to --restore-cap')
     ap.add_argument('--restore-cap', type=int, default=800)
+    ap.add_argument('--raise-until', type=float, default=0, help='epoch: the --cap/--total-cap/--restore-cap raise ends here')
+    ap.add_argument('--base-cap', type=int, default=578); ap.add_argument('--base-total', type=int, default=800)
+    ap.add_argument('--base-restore', type=int, default=467)
     ap.add_argument('--until', type=float, default=0, help='epoch seconds: return 3 at this time (the Slurm wrapper resubmits)')
     ap.add_argument('--riks-bases', default='solidstl_cantilever_s1,solidstl_lbracket_s1,'
                     'cshell-default_cantilever_s1,cshell-default_lbracket_s1,cshell-uniformwall2_lbracket_s1,'
@@ -346,6 +368,12 @@ def main():
     log('feeder start (study cap %d tokens, total cap %d, %d slots%s)' % (a.cap, a.total_cap, a.slots,
         ', restore to %d when %s exists' % (a.restore_cap, a.restore_when) if a.restore_when else ''))
     while not os.path.exists(os.path.join(B, 'STOP')):
+        done = bool(a.restore_when) and os.path.exists(a.restore_when)
+        base = a.base_restore if done else a.base_cap
+        if a.raise_until and time.time() >= a.raise_until:
+            a.cap, a.total_cap, a.restore_cap, a.raise_until = base, a.base_total, a.base_restore, 0
+            log('temporary raise over: study cap %d, total cap %d (then %d after ABAQUS_DONE)' % (a.cap, a.total_cap, a.restore_cap))
+            trim_pending(a.cap, a.total_cap)
         if a.restore_when and a.cap != a.restore_cap and os.path.exists(a.restore_when):
             log('restore: %s exists -> study cap %d -> %d' % (a.restore_when, a.cap, a.restore_cap)); a.cap = a.restore_cap
         regate_pending()
@@ -379,6 +407,9 @@ def main():
             if not riks:                   # in-core: 41.5 GB per M nodes measured (.dat), / 0.85; below Owen's 250 GB ask-limit
                 mem = int(min(200, max(32, math.ceil(50 * mn))))
             tim = '24:00:00' if riks else '%02d:00:00' % min(12, max(2, math.ceil(1.5 + 2.5 * mn)))
+            if a.raise_until and (held_lw + pend_lw + TOK8 > base or held + pend + TOK8 > a.base_total) \
+                    and time.time() + int(tim[:2]) * 3600 > a.raise_until:
+                continue                        # above the normal shares only what must end before the raise does
             res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1', CAP=str(a.total_cap)))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')

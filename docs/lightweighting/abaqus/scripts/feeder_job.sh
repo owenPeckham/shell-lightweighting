@@ -22,8 +22,11 @@ UNTIL=$(( $(date +%s) + 3*86400 - 3600 ))          # one hour before the 3-day l
 echo "feeder job $SLURM_JOB_ID on $(hostname) $(date), until $(date -d @$UNTIL)"
 # Token shares (Owen, 15 Dec ~23:00 UTC): total over all Abaqus jobs 1,600; this study 1,156 until chapter4's prerun study
 # writes ABAQUS_DONE (prerun + pf_* have 444), then 934 (pf_* Ch 5 MBB solves have 666). Replaces 800 / 578 / 467.
+# TEMPORARY: from 07:00 GMT on 16 Dec 2026 back to 800 in total, this study 578, 467 after ABAQUS_DONE (Owen, 15 Dec,
+# relayed by the generative-design issue 6 session); feeder.py --raise-until does it, also after a restart.
 # The feeder pauses submissions while the university pool has < 15 % free.
 $B/venv/bin/python -u $S/feeder.py --interval 300 --until $UNTIL --cap 1156 --total-cap 1600 \
+  --raise-until $(date -u -d '2026-12-16 07:00' +%s) --base-cap 578 --base-total 800 --base-restore 467 \
   --restore-when /user/work/ub19899/Chapter_4/prerun/ABAQUS_DONE --restore-cap 934
 RC=$?
 echo "feeder rc $RC $(date)"
