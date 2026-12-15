@@ -90,7 +90,9 @@ def main():
             print('WARNING: elements %.3g mm (median) from the segmentation: energy tag only' % dmed)
     except Exception as e:                                   # noqa: BLE001
         print('WARNING: distortion tag unavailable (%s): energy tag only' % e)
-    eig = np.asarray(R['bk_eig'], float) + 1.0
+    mj = J('_mesh.json')
+    loff = json.load(open(mj)).get('lambda_offset', 1.0) if os.path.exists(mj) else 1.0
+    eig = np.asarray(R['bk_eig'], float) + loff          # 1 + mu (Static then Buckle) or mu (D9 buckle-first)
     order = np.argsort(eig)
     modes = []
     Xe = X[conn]

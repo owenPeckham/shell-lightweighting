@@ -159,6 +159,8 @@ def main():
     ap.add_argument('--threads', type=int, default=int(os.environ.get('SLURM_CPUS_PER_TASK', '4')))
     ap.add_argument('--numeigen', type=int, default=10); ap.add_argument('--mineig', default='-1.')
     ap.add_argument('--band', type=float, default=None, help='selection band [mm] (default 0.6 h_TO, as A5)')
+    ap.add_argument('--buckle-first', type=int, default=None,
+                    help='1: Buckle (unloaded base, min eigenvalue 0) before Static (D9, default for parts without the floor contact)')
     ap.add_argument('--check-only', action='store_true', help='S0 only (validate the surface, no mesh)')
     a = ap.parse_args()
     G = PARTS[a.part]
@@ -412,6 +414,11 @@ def main():
              '*Step, name=Buckle, nlgeom=NO, perturbation\n*Buckle, eigensolver=lanczos\n%d, %s, , , \n' % (a.numeigen, a.mineig)
              + lc + '*Dsload, op=NEW\nPAD, P, %.10g\n' % p
              + '*Restart, write, frequency=0\n*Output, field\n*Node Output\nU\n*NODE FILE\nU\n*End Step\n')
+    bfirst = (not G['feet']) if a.buckle_first is None else bool(a.buckle_first)
+    if bfirst:                                   # D9: Buckle from the unloaded base state first; lambda = eigenvalue >= 0
+        bk = L.pop()
+        L.insert(len(L) - 1, bk.replace('%d, %s, , , \n' % (a.numeigen, a.mineig), '%d, 0., , , \n' % a.numeigen))
+    info['buckle_first'] = bfirst; info['lambda_offset'] = 0.0 if bfirst else 1.0
     with open(J('.inp'), 'w') as f:
         f.write(''.join(L))
     np.savez_compressed(J('_lw.npz'), void_face_cen=fcen[void_face], void_face_area=farea[void_face],
