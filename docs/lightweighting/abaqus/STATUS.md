@@ -76,8 +76,14 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 - **All lightweighted designs extend outside the solid envelope** (outward wall growth is part of the tools' design
   space, TRANSFER.md "uniform outward d_u plus inner a_u"): 28–53 % of design surface points lie outside the solid
   surface, by up to 1.5–3.0 mm. The dshell MBB grows 2.5 mm below the floor plane (z = −2.5 at |x| ≈ 100–123 mm,
-  outside the |x| < 100 feet contact of D6) and 1.3 mm above the top → its c/c₀ 0.857 (stiffer than the solid) is
-  real under the modelled condition, but a real part would rest on those protrusions. **Question for Owen.**
+  outside the |x| < 100 feet contact of D6) and 1.3 mm above the top; a real part would rest on those protrusions.
+  D12 (Owen, 2026-12-15 10:3x): option (a) — keep the thesis condition (feet-only frictionless contact) and report it.
+- dshell MBB c/c₀ 0.857 explained [measured, 10:40]: NOT the end protrusions (|x| 100–123, outside the contact). Load
+  split solid / dshell: floor 60.5 / 81.3 N (30 / 41 % of P0), 4 bolts 139.5 / 118.6 N. Central slab |x| < 15 section
+  areas solid → dshell: z 20: 28 → 55 mm² (+97 %), z 40: 76 → 262 (+243 %), z 49.5: 725 → 944 (+30 %), z 10: 306 →
+  159 (−48 %), feet 400 → 401. The slender pad-to-feet struts grew outward (up to 2.5 mm per side), stiffening the
+  pad→floor path; the floor contact makes that path dominant under the thesis BCs, whereas the tool's BCs (clamped
+  holes, no floor) load it little (tool c/c* 0.982) [inference; s667 run will confirm the number].
 
 ### S4 so far (2026-12-15 04:45) [measured, results.csv; post 20882122, 20882268]
 | Row | c N·mm | λ₁ | mass g | c/c₀ | λ₁/λ₁,₀ | tool c/c*, λ₁/λ* | vs thesis c, λ₁ |
