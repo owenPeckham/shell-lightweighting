@@ -3,8 +3,8 @@
   python collect.py [--runs $WORK/shell-lightweighting/abaqus/runs] [--out ../results.csv]
 
 Tags: <design>_<part>_s<scale>[_<bc>], design = solid | solidstl | <tool>-<run> (e.g. cshell-default); bc default req.
-Ratios: c/c0 and lambda1/lambda1_0 against the same-pipeline solid of the same part, BC and scale (the STEP solid
-'solid'; 'solidstl' = the tool's original.stl is reported beside it); thesis values (brief §1); the tools' own
+Ratios: c/c0 and lambda1/lambda1_0 against the same-pipeline solid of the same part, BC and scale: 'solidstl' (the
+bundle's tessellation of the STEP = the tools' solid, D8), else 'solid' (gmsh tessellation of the STEP); thesis values (brief §1); the tools' own
 ratios (runs_summary.csv: c_ratio_check, lam1_ratio_check, i.e. c/c* and lambda1/lambda* with c*, lambda* the tool's solid).
 Requirement met: c/c0 <= 1 and lambda1/lambda1_0 >= 1.  Mesh change: finest vs next scale of the same design.
 """
@@ -72,7 +72,11 @@ def main():
         rows.append(r)
     idx = {(r['design'], r['part'], r['scale'], r['bc']): r for r in rows}
     for r in rows:
-        s = idx.get(('solid', r['part'], r['scale'], r['bc']))
+        # reference solid (D8): the tools' solid STL ('solidstl', bundle) if meshed, else the STEP route ('solid')
+        s = idx.get(('solidstl', r['part'], r['scale'], r['bc']))
+        if not (s and 'c_Nmm' in s):
+            s = idx.get(('solid', r['part'], r['scale'], r['bc']))
+        r['ref_solid'] = s['design'] if s else None
         if s and 'c_Nmm' in r and 'c_Nmm' in s:
             r['c_ratio'] = r['c_Nmm'] / s['c_Nmm']; r['lambda1_ratio'] = r['lambda1'] / s['lambda1']
             r['mass_ratio'] = r['mass_g'] / s['mass_g']
