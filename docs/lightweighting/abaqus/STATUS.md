@@ -15,6 +15,13 @@ Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WOR
    progress). S0 20878173 + S1 20878174 (dshell-rw2_default L-bracket/MBB, 2 scales) → S3–S6 with the rest.
 4. S4 solid vs thesis gate (5 %), mesh convergence (2 %), then S6 Riks for solid + cshell.
 
+**Licence use (Owen 07:58: use the cap as fully as possible):** `scripts/feeder.py` (background, login node, 5-min
+cycle, log `$WORK/…/abaqus/feeder.log`) fills 800 − held − pending tokens with 8-core jobs in brief priority order
+(linear S3 → Riks solids A/B/C → cshell designs → dshell), writes the Riks decks itself (lw_riks.py) and submits posts.
+Restart after a session stop: `python docs/lightweighting/abaqus/scripts/feeder.py &`; stop: `touch $WORK/shell-lightweighting/abaqus/STOP`.
+Memory: Abaqus minimum 2.4–5.4 GB, in-core 33–82 GB [measured .dat]; requests capped at 64 GB (linear) / 96 GB (Riks)
+so jobs start at once and run out-of-core above that (the cshell L-bracket s1 ran out-of-core: 82 GB in-core in ~34 GB).
+
 Resume: `cd` to the worktree, read this file, `scripts/driver.sh <mesh|abq|post>` resubmits only what lacks its
 marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 
@@ -164,6 +171,12 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 - 07:55: STEP-route solid meshes (`solid_*`, 20881394, 4.6 h in fTetWild optimisation) cancelled (mine): D8 approved, so
   they were a cross-check only and held 40 cores against my fair share. Nice removed from the cshell-default MBB s667
   mesh (20878745), now on the critical path.
+
+- S6 Riks started (07:49): decks by lw_riks.py = chapter4 build.py riks recipe (plastic table A/B/C, *IMPERFECTION from
+  the lowest positive mode × 0.05 mm via the linear row's .fil, *Static riks NLGEOM 0.02/1/1e-9/0.25, LPF ≤ 100,
+  400 increments, pad U3 history); post by riks_post.py = chapter4 parse_sta + riks_limit. MBB Riks keeps the
+  frictionless floor contact of the req condition (chapter4 saw hard-contact Riks stall; flagged if it does).
+- Dfamon meshes (CPU, no tokens) started now so they are ready when the brief allows them (last, linear only): 20883304.
 
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
