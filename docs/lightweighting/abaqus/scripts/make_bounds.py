@@ -37,6 +37,19 @@ n6 = C[be[:, None], np.array([A5.face6(f) for f in A5.CFACES])[bf]]
 P = X[n6[:, :3]]; nv = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); L = np.linalg.norm(nv, axis=1); area = 0.5 * L; nax = np.abs(nv[:, ax]) / (L + 1e-30)
 
 
+def subspace(txt, M):
+    """'min' only: Abaqus's Lanczos refuses distributing couplings in *BUCKLE, so use subspace iteration (lowest 10 modes,
+    18 vectors, 100 iterations), Buckle first as for every non-contact row. No shift, so D19 does not apply."""
+    SEP = '** ----------------------------------------------------------------\n'
+    i_st, i_bk = txt.index(SEP + '*Step, name=Static'), txt.index(SEP + '*Step, name=Buckle')
+    if i_bk > i_st:
+        txt = txt[:i_st] + txt[i_bk:] + txt[i_st:i_bk]
+    txt, n = re.subn(r'\*Buckle, eigensolver=lanczos\n[^\n]*\n', '*Buckle, eigensolver=subspace\n10, , 18, 100\n', txt)
+    assert n == 1
+    M.update(diagnostic_interval='subspace (distributing coupling)', buckle_first=True, lambda_offset=0.0)
+    return txt
+
+
 def nset(name):
     m = re.search(r'\*Nset, nset=%s, instance=%s\n((?:[ \d,]+\n)+)' % (name, A5.INST), txt)
     return np.array(m.group(1).replace('\n', ',').replace(' ', '').strip(',').replace(',,', ',').split(','), np.int64) - 1
@@ -84,6 +97,8 @@ txt = txt.replace('*End Assembly\n', ''.join(add + coup) + '*End Assembly\n', 1)
 txt = txt.replace('*Heading\n', '*Heading\n** S5 support bound "%s" (chapter4 build.py add_supports), from %s\n' % (kind, base), 1)
 assert txt.count('*Coupling,') == len(G['holes'])
 os.makedirs(od, exist_ok=True)
+if kind == 'min':
+    txt = subspace(txt, M)
 open(os.path.join(od, tag + '.inp'), 'w').write(txt)
 M.update(s5_bound=kind, s5_base=base, s5_holes=rep)
 json.dump(M, open(os.path.join(od, tag + '_mesh.json'), 'w'), indent=1, default=float)
