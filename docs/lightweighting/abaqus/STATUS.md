@@ -267,6 +267,12 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   limit point; this study's table A: 0.606 / 0.682 kN. The 14 existing B/C rows are held (FAILED_abq_x2 +
   HOLD_REASON.txt, not failures). Report sentence: "plastic-table uncertainty changes P_cap by x %".
 
+- **Uniform shell L-bracket is NOT mesh-converged** [measured]: λ₁ 16.82 (s1) → 13.74 (s667), −18 %; c +0.01 %. At the
+  primary level λ₁/λ₁,₀ 1.337 (tool 1.629), c/c₀ 0.977: still meets. The earlier "1.636, agrees with the tool" was the
+  s1 value. Its Riks A is held (s1 deck, D14). Open (Owen): third level s444?
+- Solid MBB Riks A ended on its own (solver error, 6.3 h) at LPF 10.40 with no limit point: λ_NL ≥ 10.40 only.
+- L-bracket zero-mode diagnostic 2: timed out with 0 eigenvalues accepted, so "artefact" is likely, not proven; held.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
@@ -290,6 +296,11 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 Abaqus tokens 05:40: 222 held + 555 queued = 777 (≤ 800). Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
+- **15 Dec 12:26–18:03, no Abaqus submissions (Claude's bug, fixed 81f1493).** The licence-split change made
+  abq_tokens.sh print 4 fields; driver.sh still read 2, so every feeder submission failed with a syntax error. Jobs
+  already running hid it until 15:27; tokens then went idle (none of this study's jobs from 17:37). Five jobs
+  resubmitted 18:03 (20893553–57). The feeder now logs SUBMIT FAILED and stops the cycle. The 15:40 ETAs are void.
+- TIMEOUT: dshell MBB s667 (8 h, 15:57) and cshell Cantilever s667 (9 h, 17:37) at 64 GB; rerun at 128 GB, ≤ 20 h.
 - 01:25 fTetWild cost [measured, diagnostic 20879983 on the solid L-bracket STL; the runs were cut by a SIGPIPE in my
   grep, so no totals]: simplification + insertion ≈ 35 s at envelope 0.05 mm; the time goes into the optimisation
   passes (2–38 s each, up to 80 passes to energy 10), which the solids' CAD sliver triangles (min edge 0.0002 mm) keep
