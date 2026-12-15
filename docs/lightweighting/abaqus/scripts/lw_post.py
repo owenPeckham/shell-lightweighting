@@ -8,11 +8,18 @@ Per buckling mode (lambda = 1 + mu, Buckle after the P0 Static step):
   E_v = share of U within 3 t_min = 3.6 mm of an interior void surface (element centroid), V_v = volume share of the
   same elements; tag local iff E_v > 0.5 and E_v >= 1.5 V_v, else global (lightweighting PLAN §12 B1);
   also BC iff > 50 % of U lies within 2 mm of a coupled (hole-wall) node.  v1 L5 type from a5_post kept beside it.
+Mode tag v2 (Owen 2026-12-14, supersedes the energy tag): cross-section distortion D (vendor_lw/modetag.py, rule
+  modetag/1, D_crit 0.3), elements mapped onto the dshell segmentation of the part ($LW_SEG/<Part>, default
+  $WORK/shell-lightweighting/abaqus/seg), strut sections of the segmentation cell size, called exactly as cshell/modes.py
+  (element-mean phi, U_e, element volume); falls back to the energy tag if the median element distance > 2 h_seg.
 Writes <job>_lw.json and images/<job>_mode<k>.png (first --nimg modes, deformed boundary coloured by |phi|).
 """
 import argparse, json, os
+import sys
 import numpy as np
 from scipy.spatial import cKDTree
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vendor_lw'))
+PARTDIR = {'cantilever': 'Cantilever', 'lbracket': 'L-bracket', 'mbb': 'MBB'}
 
 E_MOD, NU = 1760.0, 0.42
 T_MIN = 1.2
@@ -68,6 +75,21 @@ def main():
     near_void = np.isfinite(cKDTree(vf).query(cen, k=1, distance_upper_bound=3 * T_MIN)[0]) if len(vf) else np.zeros(len(cen), bool)
     hole = np.unique(np.concatenate([lab2i[R[k]] for k in R if k.startswith('set_HOLE_')]))
     near_bc = np.isfinite(cKDTree(X[hole]).query(cen, k=1, distance_upper_bound=2.0)[0])
+    dset = None
+    try:
+        import modetag
+        seg = modetag.load_segmentation(os.path.join(os.environ.get('LW_SEG', '/user/work/ub19899/shell-lightweighting/abaqus/seg'),
+                                                     PARTDIR[a.part]))
+        region, dist = modetag.map_cells(seg, cen)
+        dmed = float(np.median(dist))
+        if dmed <= 2.0 * seg['h']:
+            groups = modetag.cell_groups(cen, region, seg['kinds'], seg['skel_pts'], seg['skel_region'], seg['h'])
+            dset = dict(region=region, groups=groups, kinds=seg['kinds'], dir=seg['dir'], median_dist_mm=dmed,
+                        h_sec=seg['h'], n_groups=int(groups.max()) + 1)
+        else:
+            print('WARNING: elements %.3g mm (median) from the segmentation: energy tag only' % dmed)
+    except Exception as e:                                   # noqa: BLE001
+        print('WARNING: distortion tag unavailable (%s): energy tag only' % e)
     eig = np.asarray(R['bk_eig'], float) + 1.0
     order = np.argsort(eig)
     modes = []
@@ -79,18 +101,27 @@ def main():
             W[s:s + 200000], V[s:s + 200000] = element_energy(Xe[s:s + 200000], phi[conn[s:s + 200000]])
         Ev = float(W[near_void].sum() / W.sum()); Vv = float(V[near_void].sum() / V.sum())
         Ebc = float(W[near_bc].sum() / W.sum())
-        tag = 'local' if (Ev > 0.5 and Ev >= 1.5 * Vv) else 'global'
-        modes.append(dict(rank=rank + 1, abaqus_mode=int(i + 1), **{'lambda': float(eig[i])}, E_v=Ev, V_v=Vv, E_bc=Ebc,
-                          tag=tag, bc=Ebc > 0.5, x_max=X[int(np.argmax((phi ** 2).sum(1)))].round(2).tolist()))
+        tag_e = 'local' if (Ev > 0.5 and Ev >= 1.5 * Vv) else 'global'
+        md = dict(rank=rank + 1, abaqus_mode=int(i + 1), **{'lambda': float(eig[i])}, E_v=Ev, V_v=Vv, E_bc=Ebc,
+                  tag_energy=tag_e, bc=Ebc > 0.5, x_max=X[int(np.argmax((phi ** 2).sum(1)))].round(2).tolist())
+        if dset is not None:
+            d = modetag.distortion(phi[conn].mean(1), W, V, dset['region'], dset['groups'], cen, dset['kinds'])
+            md.update(tag=d['tag'], D=d['D'], top_region=d['top_region'], top_kind=d['top_kind'],
+                      top_energy_share=d['top_energy_share'], tag_rule='modetag/1')
+        else:
+            md.update(tag=tag_e, D=None, tag_rule='energy (E_v, V_v)')
+        modes.append(md)
+        tag = md['tag']
         if rank < a.nimg:
             render(X, conn, phi, J, rank + 1, eig[i], tag, Ebc > 0.5, a.dir, a.job)
     pos = [m for m in modes if m['lambda'] > 0]
-    out = dict(job=a.job, part=a.part, vol_mesh_mm3=float(V.sum()), void_band_vol_frac=float(V[near_void].sum() / V.sum()),
+    out = dict(segmentation=None if dset is None else {k: dset[k] for k in ('dir', 'median_dist_mm', 'h_sec', 'n_groups')},
+               job=a.job, part=a.part, vol_mesh_mm3=float(V.sum()), void_band_vol_frac=float(V[near_void].sum() / V.sum()),
                modes=modes, lambda1=pos[0]['lambda'] if pos else None, mode1_tag=pos[0]['tag'] if pos else None,
                mode1_bc=pos[0]['bc'] if pos else None)
     json.dump(out, open(J('_lw.json'), 'w'), indent=1)
     print('LW_POST', json.dumps({k: out[k] for k in ('lambda1', 'mode1_tag', 'mode1_bc', 'void_band_vol_frac')}),
-          [(round(m['lambda'], 3), m['tag'], round(m['E_v'], 2), round(m['V_v'], 2)) for m in modes[:5]])
+          [(round(m['lambda'], 3), m['tag'], m['D'] and round(m['D'], 2), m['tag_energy'], round(m['E_v'], 2), round(m['V_v'], 2)) for m in modes[:5]])
 
 
 def render(X, conn, phi, J, k, lam, tag, bc, d, job):

@@ -74,6 +74,13 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 - Token counter fix: abq_tokens.sh first counted every job whose script contained "abaqus" (all study paths do) →
   777 reported while 0 real; now only module-load / `abaqus job|python|cae`. Real holdings were 0 throughout.
 
+- D7 (Claude, 2026-12-15, provisional): mode tag = Owen's v2 cross-section distortion tag (modetag/1, D > 0.3 = local;
+  superseded the energy tag 2026-12-14, pushed 23:57), vendored in scripts/vendor_lw, called as cshell/modes.py does
+  (element-mean φ, U_e, element volume; strut sections of the segmentation cell size). Segmentation per part from
+  `examples/dshell/runs/<Part>` @ 7f2cec1 (copied to `$WORK/…/abaqus/seg/`): same region ids, kinds and volumes (±1 mm³)
+  as the current rw2_default regions.csv (L-bracket 19, MBB 36 regions; Cantilever not cross-checkable). The energy tag
+  (E_v, V_v; brief / PLAN §12 B1), BC share and the thesis L5 type are reported beside it.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
