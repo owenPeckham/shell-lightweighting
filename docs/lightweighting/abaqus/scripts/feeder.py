@@ -305,6 +305,9 @@ def main():
             res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1'))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')
+            else:
+                log('SUBMIT FAILED %s: %s -- no further submissions this cycle' % (r['tag'], res[-200:]))
+                break
             log('submit %s (%.2f M nodes, %d GB, %s; study held %d pending %d, all held %d pending %d): %s'
                 % (r['tag'], mn, mem, tim, held_lw, pend_lw, held, pend, res[-120:]))
             time.sleep(3)

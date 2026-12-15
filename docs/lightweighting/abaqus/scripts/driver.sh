@@ -31,7 +31,7 @@ submit() {
 case $ST in
  s0)   sbatch --parsable $W --job-name=lw_s0 --array=0-$((N-1))%${MAXK:-10} $CODE/run_s0.sh $L;;
  mesh) sbatch --parsable $W --job-name=lw_mesh --time=${TIME:-03:00:00} --mem=${MEM:-48G} --array=0-$((N-1))%${MAXK:-8} $CODE/run_mesh.sh $L;;
- abq)  read R P < <($S/abq_tokens.sh)
+ abq)  read R P _ < <($S/abq_tokens.sh)   # 4 fields since the study/total split; the first two are the totals
        case $CPUS in 4) t=76;; 6) t=94;; 8) t=111;; 12) t=135;; *) t=$(python3 -c "import math;print(math.ceil(50*$CPUS**0.422))");; esac
        K=$(( (CAP - R - P) / t )); [ $K -gt ${MAXK:-7} ] && K=${MAXK:-7}
        [ $K -lt 1 ] && { echo "token budget exhausted: held $R pending $P cap $CAP"; exit 3; }
