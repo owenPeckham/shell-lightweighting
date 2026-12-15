@@ -62,6 +62,23 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   pulls regularly and analyses what it pushes (incl. anything else Isambard processed, e.g. dshell watertight export).
 
 ## Results
+### S4 at 10:15 (2026-12-15) [measured, results.csv]
+| Design | c/c₀ s1 / s667 | λ₁/λ₁,₀ s1 / s667 | tool c/c*, λ₁/λ* | met? | mode 1 (distortion / L5, BC) |
+|---|---|---|---|---|---|
+| cshell default L-bracket | 0.9749 / 0.9744 | 1.161 / 1.162 | 0.9812, 1.245 | **yes** (converged, Δλ −0.06 %) | global / local |
+| uniform shell L-bracket | 0.9776 / pending | 1.636 / pending | 0.9809, 1.629 | **yes** (s1) | global, BC |
+| dshell rw2 L-bracket | 0.9807 / 0.9812 | **0.682 / 1.009** | 0.9851, 1.104 | **not mesh-converged** (λ₁ +48 %) | local, BC (s1) |
+| dshell rw2 MBB | 0.857 / pending | 0.943 / pending | 0.9821, 1.848 | λ₁ fails at s1; s667 running | global |
+- dshell L-bracket: stop condition (finer mesh changes λ₁ > 2 %) → third level s444 (mesh 20884216, allowed by the
+  brief without asking). s1 mode 1 is a local mode at the bolt-hole coupling (λ 7.01); s667 λ₁ 10.37.
+- Riks rows of dshell HELD (FAILED_abq_x2 + HOLD_REASON.txt; not failures): their imperfection came from the s1 mode.
+  Rebuild from the converged level once known (feeder restart with --riks-bases at that level).
+- **All lightweighted designs extend outside the solid envelope** (outward wall growth is part of the tools' design
+  space, TRANSFER.md "uniform outward d_u plus inner a_u"): 28–53 % of design surface points lie outside the solid
+  surface, by up to 1.5–3.0 mm. The dshell MBB grows 2.5 mm below the floor plane (z = −2.5 at |x| ≈ 100–123 mm,
+  outside the |x| < 100 feet contact of D6) and 1.3 mm above the top → its c/c₀ 0.857 (stiffer than the solid) is
+  real under the modelled condition, but a real part would rest on those protrusions. **Question for Owen.**
+
 ### S4 so far (2026-12-15 04:45) [measured, results.csv; post 20882122, 20882268]
 | Row | c N·mm | λ₁ | mass g | c/c₀ | λ₁/λ₁,₀ | tool c/c*, λ₁/λ* | vs thesis c, λ₁ |
 |---|---|---|---|---|---|---|---|
