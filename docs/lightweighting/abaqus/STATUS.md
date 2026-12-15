@@ -20,12 +20,20 @@ S5 bounds ~16 Dec midday (deck writer to do). Report draft ~20:00, final ~16 Dec
    progress). S0 20878173 + S1 20878174 (dshell-rw2_default L-bracket/MBB, 2 scales) → S3–S6 with the rest.
 4. S4 solid vs thesis gate (5 %), mesh convergence (2 %), then S6 Riks for solid + cshell.
 
-**Licence use (Owen 07:58: use the cap as fully as possible):** `scripts/feeder.py` (background, login node, 5-min
-cycle, log `$WORK/…/abaqus/feeder.log`) fills 800 − held − pending tokens with 8-core jobs in brief priority order
-(linear S3 → Riks solids A/B/C → cshell designs → dshell), writes the Riks decks itself (lw_riks.py) and submits posts.
-Restart after a session stop: `python docs/lightweighting/abaqus/scripts/feeder.py &`; stop: `touch $WORK/shell-lightweighting/abaqus/STOP`.
-Memory: Abaqus minimum 2.4–5.4 GB, in-core 33–82 GB [measured .dat]; requests capped at 64 GB (linear) / 96 GB (Riks)
-so jobs start at once and run out-of-core above that (the cshell L-bracket s1 ran out-of-core: 82 GB in-core in ~34 GB).
+**Unattended running (Owen 08:05: make the feeder a self-resubmitting Slurm job).** `scripts/feeder_job.sh` runs
+`feeder.py` as Slurm job `lw_feeder` (1 core, 2 GB, 3 days; resubmits itself one hour before the limit; a second copy
+exits at once). Every 5 min it: re-gates meshes that failed only the old pad rule; writes Riks decks (lw_riks.py) for
+linear rows whose post is done; fills 800 − held − pending tokens with 8-core jobs in brief priority order (linear S3 →
+Riks solids A/B/C → cshell designs → dshell → dfamon linear); resubmits a failed mesh once (20 h, 64 GB); retries a
+failed Abaqus row once, then parks it (`FAILED_<stage>_x2` + log line) for a person; submits posts; runs collect.py
+(results.csv). Memory capped at 64 GB linear / 96 GB Riks (out-of-core above; measured minimum 2.4–5.4 GB).
+- Log: `$WORK/shell-lightweighting/abaqus/feeder.log`; job log `~/shell-lightweighting/logs/lw_feeder_<id>.out`.
+- Stop: `touch $WORK/shell-lightweighting/abaqus/STOP` (exits within 5 min, no resubmission). Start: `rm` the STOP
+  file, `sbatch docs/lightweighting/abaqus/scripts/feeder_job.sh`.
+- Compute nodes have no git: jobs use `$WORK/…/abaqus/code/LATEST`, refreshed by any driver.sh call on the login node.
+  After changing scripts: commit, then `ONLY="^NOMATCH " docs/lightweighting/abaqus/scripts/driver.sh abq 8` on the
+  login node to move LATEST.
+- Not automated (needs a session): S5 bounds deck writer, interpreting parked rows / Riks stalls, the S8 report.
 
 Resume: `cd` to the worktree, read this file, `scripts/driver.sh <mesh|abq|post>` resubmits only what lacks its
 marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
@@ -182,6 +190,10 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   400 increments, pad U3 history); post by riks_post.py = chapter4 parse_sta + riks_limit. MBB Riks keeps the
   frictionless floor contact of the req condition (chapter4 saw hard-contact Riks stall; flagged if it does).
 - Dfamon meshes (CPU, no tokens) started now so they are ready when the brief allows them (last, linear only): 20883304.
+
+- Zero-mode diagnostic 1 (λ ≤ 1) found 3 negative eigenvalues (−8.34, −7.80, −4.79: reversed-load buckling, as
+  chapter4 saw on the L-bracket), then re-shifted until its 3 h limit; diagnostic 2 brackets −1 < λ < 1
+  (`diagzero2-cshell-default-lbracket-s1`, via the feeder). The λ ≥ 1 production run of that row completed (42 GB).
 
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
