@@ -68,3 +68,15 @@ solidstl_cantilever_s667_bk1 cantilever solidstl_cantilever_s667 0.667 - bk1
 solidstl_lbracket_s667_bk1 lbracket solidstl_lbracket_s667 0.667 - bk1
 solidstl_mbb_s667_fix mbb solidstl_mbb_s667 0.667 - fix
 solidstl_mbb_s1_fix mbb solidstl_mbb_s1 1 - fix
+solidstl_cantilever_s667_min cantilever solidstl_cantilever_s667 0.667 - s5
+solidstl_cantilever_s667_max cantilever solidstl_cantilever_s667 0.667 - s5
+solidstl_lbracket_s667_min lbracket solidstl_lbracket_s667 0.667 - s5
+solidstl_lbracket_s667_max lbracket solidstl_lbracket_s667 0.667 - s5
+cshell-default_cantilever_s667_min cantilever cshell-default_cantilever_s667 0.667 - s5
+cshell-default_cantilever_s667_max cantilever cshell-default_cantilever_s667 0.667 - s5
+cshell-default_lbracket_s667_min lbracket cshell-default_lbracket_s667 0.667 - s5
+cshell-default_lbracket_s667_max lbracket cshell-default_lbracket_s667 0.667 - s5
+cshell-uniformwall2_lbracket_s667_min lbracket cshell-uniformwall2_lbracket_s667 0.667 - s5
+cshell-uniformwall2_lbracket_s667_max lbracket cshell-uniformwall2_lbracket_s667 0.667 - s5
+dshell-rw2_default_lbracket_s667_min lbracket dshell-rw2_default_lbracket_s667 0.667 - s5
+dshell-rw2_default_lbracket_s667_max lbracket dshell-rw2_default_lbracket_s667 0.667 - s5

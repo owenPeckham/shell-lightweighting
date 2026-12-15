@@ -107,7 +107,9 @@ def priority(tag):
     """Owen's order, 15 Dec evening: cshell Cantilever linear > D19 reruns and D18 > L-bracket linear > Riks > dfamon > S5"""
     riks = '_riks' in tag
     tool = 0 if tag.startswith('solid') else (1 if tag.startswith('cshell') else 2)
-    if tag.startswith('cshell-dfamon'):
+    if tag.endswith(('_min', '_max')):                  # S5 support bounds (make_bounds.py)
+        k = 5
+    elif tag.startswith('cshell-dfamon'):
         k = 4
     elif riks:
         k = 3

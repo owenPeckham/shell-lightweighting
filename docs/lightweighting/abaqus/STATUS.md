@@ -42,7 +42,7 @@ failed Abaqus row once, then parks it (`FAILED_<stage>_x2` + log line) for a per
 - Compute nodes have no git: jobs use `$WORK/…/abaqus/code/LATEST`, refreshed by any driver.sh call on the login node.
   After changing scripts: commit, then `ONLY="^NOMATCH " docs/lightweighting/abaqus/scripts/driver.sh abq 8` on the
   login node to move LATEST.
-- Not automated (needs a session): S5 bounds deck writer, interpreting parked rows / Riks stalls, the S8 report.
+- Not automated (needs a session): interpreting parked rows / Riks stalls, the S8 report.
 
 Resume: `cd` to the worktree, read this file, `scripts/driver.sh <mesh|abq|post>` resubmits only what lacks its
 marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
@@ -292,6 +292,14 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   2 % (`riks_allowed`), modes from `_bk1` where one exists (lw_riks.py refuses a near-zero shift). The finished solid
   Riks A runs took their imperfection from near-zero-shift modes: compare those mode shapes with `_bk1` when it is in.
 - Cantilever cshell jobs resized to run in-core (measured 129 / 152 GB): 165 / 190 GB, 12 h instead of 128 GB, 19–20 h.
+
+- S5 support bounds ready (15 Dec ~20:50): `make_bounds.py` writes chapter4's min (distributing, LINEAR, hole walls) and
+  max (kinematic, walls + washer annulus r ≤ 8 mm at x = 5 / z = 190) on the s667 mesh; 12 rows `<row>_min/_max` (solid,
+  cshell default, uniform, dshell; Cantilever and L-bracket only), last in the feeder order, Buckle first with minimum
+  eigenvalue 1. The mesh has no edge at r = 8: annulus nodes are those with r ≤ 8 (areas per hole in `s5_holes`).
+  Check for the solids: chapter4 c = 245.12 / 139.28 (Cantilever min/max), 1162.7 / 767.41 N·mm (L-bracket).
+- D19 reruns so far [measured]: solid λ₁ changes ≤ 0.03 % (Cantilever s1 3.1769, s667 3.1742 → 3.1752; L-bracket s1
+  10.280 → 10.279): the solid references hold; L-bracket s667 and uniform s1 still to come.
 
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |

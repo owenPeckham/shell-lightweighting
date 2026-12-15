@@ -13,6 +13,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 THESIS = {'cantilever': (159.76, 3.19), 'lbracket': (844.57, 10.32), 'mbb': (63.05, 12.12)}
+# S5: chapter4 study/bounds results/summary_v1.csv k_min_lit / k_max_lit as c = P0^2 / k (N mm)
+BOUNDS_C = {('cantilever', 'min'): 245.12, ('cantilever', 'max'): 139.28, ('lbracket', 'min'): 1162.7, ('lbracket', 'max'): 767.41}
 LSTAR_D25 = {'mbb': 12.63}
 PARTNAME = {'cantilever': 'Cantilever', 'lbracket': 'L-bracket', 'mbb': 'MBB'}
 
@@ -104,7 +106,9 @@ def main():
             lt = LSTAR_D25['mbb']
         if part == 'mbb' and bc != 'fix':
             r['superseded'] = 'superseded, D17'
-        if 'c_Nmm' in r and bc != 'fix':       # D18 fixed feet: no thesis reference
+        if 'c_Nmm' in r and (part, bc) in BOUNDS_C:
+            r['c_vs_thesis'] = r['c_Nmm'] / BOUNDS_C[(part, bc)] - 1
+        elif 'c_Nmm' in r and bc != 'fix':     # D18 fixed feet: no thesis reference
             r['c_vs_thesis'] = r['c_Nmm'] / ct - 1; r['lambda1_vs_thesis'] = r['lambda1'] / lt - 1
             if part in LSTAR_D25:
                 r['lambda1_vs_D25'] = r['lambda1'] / LSTAR_D25[part] - 1
