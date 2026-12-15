@@ -42,6 +42,17 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   pulls regularly and analyses what it pushes (incl. anything else Isambard processed, e.g. dshell watertight export).
 
 ## Results
+### S4 so far (2026-12-15 04:45) [measured, results.csv; post 20882122, 20882268]
+| Row | c N·mm | λ₁ | mass g | c/c₀ | λ₁/λ₁,₀ | tool c/c*, λ₁/λ* | vs thesis c, λ₁ |
+|---|---|---|---|---|---|---|---|
+| solid (STL) Cantilever s1 | 160.1 | 3.177 | 63.36 | 1 | 1 | – | **+0.22 %, −0.41 %** |
+| solid (STL) L-bracket s1 | 845.7 | 10.28 | 43.62 | 1 | 1 | – | **+0.14 %, −0.39 %** |
+| uniform shell L-bracket s1 | 826.8 | 16.82 (global, BC) | 42.23 | **0.9776** | **1.636** | 0.9809, 1.6287 | – |
+Same-pipeline solid vs thesis: **gate passed** for Cantilever and L-bracket (≤ 5 %; actual < 0.5 %). MBB pending.
+Uniform shell L-bracket meets both requirements under the thesis BCs (mass −3.19 %; tool −3.18 %).
+D9 check (same mesh, Static-first vs buckle-first): 4 of the first 5 λ agree to ≤ 0.02 %; Static-first has an extra
+mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on λ₁ 0.3 %, inside the 2 % mesh tolerance.
+
 - S0 solids [measured, login-node check]: watertight, 1 shell each; tessellated volume vs OCC −0.045 / −0.031 /
   −0.059 % (Cantilever 60 996, L-bracket 41 972, MBB 85 326 mm³).
 
