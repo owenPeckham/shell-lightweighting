@@ -84,7 +84,7 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
-| S1 mesh cshell designs (8 rows), running as 20878096_0-7 (24 GB / 2 h; see Known problems) | 20878096 | 02c1d68 | watch_array → S1 gate; OOM/timeout → driver resubmits bigger |
+| S1 mesh cshell designs: rerun of the timed-out rows | 20879917, 20878745, 20879982 | see Known problems | → regate if needed, S3 |
 | S2 pilot: uniform L-bracket s1, 12 cores (= its S3 run) / 8 cores (copy pilotc8-…), 64 GB / 2 h, 246 tokens | 20878912 / 20878913 | 8c2ae2b | bg watcher → pick cores, size S3 |
 | S1 mesh solids (12 rows), 24 GB / 2 h | 20878267 | ddbf805 | watch_array → S1 gate, S2 pilot |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
@@ -97,6 +97,12 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 Abaqus tokens: 0 held, 246 queued (S2 pilot) at 2026-12-15 00:0x. Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
+- 01:05 S1 timings [measured, 20878096]: design meshes need more than 2 h at the fine size and for the Cantilever
+  (cshell-default L-bracket s1 63 min / 6.0 GB, uniform s1 47 min / 5.2 GB; Cantilever s1 and all s667 TIMEOUT at 2 h,
+  peaks 11–24 GB). Resubmitted: Cantilever s1 20879917 (8 h/64 GB), MBB s667 20878745 (8 h/96 GB), the other four
+  20879982 (10 h/48 GB). cshell-default L-bracket s1 re-gated → S1 PASS (1 257 250 C3D10, pad −0.024 % vs source).
+- 01:10 solid meshes (20878267, 2 h) still inside fTetWild after 50–80 min although near-uniform 2 mm and ≤ 0.56 M
+  faces: diagnostic 20879983 (test partition) times fTetWild on the solid L-bracket STL at envelope 0.05 vs 0.01 mm.
 - 23:43: cshell-default_mbb_s667 (4.1 M faces, size 0.40/1.33 mm) OOM at 24 GB after 36 min in fTetWild edge
   splitting (MaxRSS 25.2 GB) [measured 20878096_5]; resubmitted 96 GB / 8 h as 20878745.
 - 2026-12-14 23:02–23:16: two driver calls in the same second wrote the same task list (names had 1 s resolution), so
