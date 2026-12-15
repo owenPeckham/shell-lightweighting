@@ -11,7 +11,7 @@
 set -u
 LIST=$1; S=${LW_CODE:?set LW_CODE to the code snapshot (driver.sh does)}; B=/user/work/ub19899/shell-lightweighting/abaqus
 read TAG PART SRC SCALE SUMMARY REF <<< "$(sed -n "$((SLURM_ARRAY_TASK_ID+1))p" $LIST)"
-OUT=$B/runs/$TAG; mkdir -p $OUT
+OUT=$B/runs/$TAG; mkdir -p $OUT; cd $OUT   # fTetWild writes debug STLs (__*.stl) into the cwd
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 echo "mesh $TAG $PART scale $SCALE src $SRC on $(hostname) $(date) code $(basename $S)"
 /usr/bin/time -v $B/venv/bin/python -u $S/lw_mesh.py "$SRC" --part $PART --job $TAG --outdir $OUT --scale $SCALE \
