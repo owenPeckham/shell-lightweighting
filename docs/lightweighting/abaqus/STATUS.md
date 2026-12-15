@@ -81,10 +81,17 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   as the current rw2_default regions.csv (L-bracket 19, MBB 36 regions; Cantilever not cross-checkable). The energy tag
   (E_v, V_v; brief / PLAN §12 B1), BC share and the thesis L5 type are reported beside it.
 
+- S1 first solid [measured, 20878267_8]: solidstl_lbracket_s1 (bundle STL) 208 834 C3D10, all gates pass, pad
+  799.97 mm², 12 min. The gmsh-tessellated STEP solids (`solid_*`) are the slow ones (sliver triangles).
+- D8 (Claude, 2026-12-15, provisional): reference solid for the ratios = `solidstl` (the bundle's 0.02 mm tessellation of
+  the same STEP; its volume is the tools' `mass.solid_g`), `solid` (STEP via gmsh) kept as a cross-check and fallback.
+  Brief §2 allows either ("Solid *.step, or the tools' original STL").
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
 | S1 mesh cshell designs: rerun of the timed-out rows | 20879917, 20878745, 20879982 | see Known problems | → regate if needed, S3 |
+| S3 first rows: solidstl_lbracket_s1, cshell-default_lbracket_s1, 8 cores, 40 GB / 2 h, 222 tokens | 20880182 | 6caaef9 | bg → driver post |
 | S2 pilot: uniform L-bracket s1, 12 cores (= its S3 run) / 8 cores (copy pilotc8-…), 64 GB / 2 h, 246 tokens | 20878912 / 20878913 | 8c2ae2b | bg watcher → pick cores, size S3 |
 | S1 mesh solids (12 rows), 24 GB / 2 h | 20878267 | ddbf805 | watch_array → S1 gate, S2 pilot |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
@@ -94,7 +101,7 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 | S1 mesh dshell (4 rows), 48 GB / 4 h | 20878174 | 733ba98 | → S3 |
 
 ## Licences and slots
-Abaqus tokens: 0 held, 246 queued (S2 pilot) at 2026-12-15 00:0x. Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
+Abaqus tokens: 0 held, 468 queued (pilot 246 + S3 222) at 2026-12-15 01:35. Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
 - 01:25 fTetWild cost [measured, diagnostic 20879983 on the solid L-bracket STL; the runs were cut by a SIGPIPE in my
