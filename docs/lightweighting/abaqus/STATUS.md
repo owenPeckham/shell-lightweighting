@@ -97,6 +97,14 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 Abaqus tokens: 0 held, 246 queued (S2 pilot) at 2026-12-15 00:0x. Other jobs: 2 × OpenSim `setup_sweep` (no Abaqus). Cap 800 tokens / 48 slots (Owen).
 
 ## Known problems
+- 01:25 fTetWild cost [measured, diagnostic 20879983 on the solid L-bracket STL; the runs were cut by a SIGPIPE in my
+  grep, so no totals]: simplification + insertion ≈ 35 s at envelope 0.05 mm; the time goes into the optimisation
+  passes (2–38 s each, up to 80 passes to energy 10), which the solids' CAD sliver triangles (min edge 0.0002 mm) keep
+  from converging. Settings NOT changed (the solid must go through the same mesher settings as the designs);
+  solids that time out are resubmitted at 6 h automatically when 20878267 ends.
+- 01:30 queue: pilot start estimates 05:22 / 06:23 (Priority/Resources). `scontrol top` is not permitted; pending mesh
+  arrays niced (+500) so the pilots rank first among my jobs, pilot memory 64 → 40 GB (A5's request for ~1 M-node
+  meshes).
 - 01:05 S1 timings [measured, 20878096]: design meshes need more than 2 h at the fine size and for the Cantilever
   (cshell-default L-bracket s1 63 min / 6.0 GB, uniform s1 47 min / 5.2 GB; Cantilever s1 and all s667 TIMEOUT at 2 h,
   peaks 11–24 GB). Resubmitted: Cantilever s1 20879917 (8 h/64 GB), MBB s667 20878745 (8 h/96 GB), the other four
