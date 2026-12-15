@@ -287,7 +287,8 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   [measured] Affected: solidstl Cantilever s1 1.5e-7, s667 8.5e-8; solidstl L-bracket s1 1.3e-7, s667 6.8e-8; uniform
   L-bracket s1 7.0e-9 → Buckle-only reruns `<row>_bk1` (make_bk1.py: same mesh, minimum eigenvalue 1; c and σ̄ unchanged).
   Not affected (0.99): cshell L-bracket s1/s667, uniform s667, **dshell L-bracket s1 and s667 → its λ₁ +48 % is not this
-  fault**. s444 held (20893556 cancelled while still queued). Riks decks only where λ₁ is valid and s1/s667 agree within
+  fault**. s444 held (20893556 cancelled while still queued); **Owen, 15 Dec 20:2x: release the dshell L-bracket s444
+  after the D19 reruns** → the feeder does it once all five `_bk1` rows have solved (`release_after_d19`). Riks decks only where λ₁ is valid and s1/s667 agree within
   2 % (`riks_allowed`), modes from `_bk1` where one exists (lw_riks.py refuses a near-zero shift). The finished solid
   Riks A runs took their imperfection from near-zero-shift modes: compare those mode shapes with `_bk1` when it is in.
 - Cantilever cshell jobs resized to run in-core (measured 129 / 152 GB): 165 / 190 GB, 12 h instead of 128 GB, 19–20 h.

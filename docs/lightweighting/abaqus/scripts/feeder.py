@@ -130,6 +130,17 @@ def results():
         return {}
 
 
+def release_after_d19(tag='dshell-rw2_default_lbracket_s444'):
+    """Owen, 15 Dec 20:2x: the dshell L-bracket third level is released once every D19 rerun (_bk1) has solved"""
+    if has(tag, 'ABQ_OK') or not has(tag, 'HOLD_REASON.txt') or not has(tag, 'FAILED_abq_x2'):
+        return
+    bk = [r['tag'] for r in rows() if r['tag'].endswith('_bk1')]
+    if bk and all(has(t, 'ABQ_OK') for t in bk):
+        os.rename(os.path.join(RUNS, tag, 'HOLD_REASON.txt'), os.path.join(RUNS, tag, 'HOLD_REASON_released.txt'))
+        os.remove(os.path.join(RUNS, tag, 'FAILED_abq_x2'))
+        log('released %s: all %d D19 reruns solved' % (tag, len(bk)))
+
+
 WAITING = set()
 
 
@@ -326,6 +337,7 @@ def main():
         make_riks(a.riks_bases.split(','))
         d13_backfill()                                      # no make_bil(): D17
         riks_guard()
+        release_after_d19()
         riks_bc_rule(a.riks_bases.split(','))
         R = rows()
         ready = []
