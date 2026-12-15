@@ -157,6 +157,10 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 - D10 extended (Claude, provisional): Lanczos lower bound λ ≥ 1 for EVERY deck (MBB: μ ≥ 0), via redeck.py in run_abq.
   The solids ran with λ ≥ 0 and have no modes below 3.17, so their results are unchanged by the bound.
 
+- 07:45: cshell-default L-bracket s1 solved with the λ ≥ 1 bound (20882309, 7 602 s solver) → post chained to the
+  zero-mode diagnostic (20882310, running). dshell L-bracket s1 solved (20882721_1, 1 117 s). dshell MBB s1 remesh
+  (D11, envelope 0.02 mm): 841 725 C3D10, median edge 0.84 mm, pad −2.0 % vs source → passes (D6b), S3 20883277.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
