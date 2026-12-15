@@ -110,6 +110,11 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   `runs/cshell-uniformwall2_lbracket_s1/static_first_pilot12/` (post 20881289, λ = 1 + μ) as a D9 equivalence check;
   the row reruns on the D9 deck (20881288).
 
+- S1 reference solids (gate passed) [measured, 20878267]: solidstl C3D10 Cantilever 319 746 / 456 664, L-bracket
+  208 834 / 316 845, MBB 469 030 / 644 438 (s1 / s667); pads 799.97–800.00 (400 MBB) mm²; 12–111 min, ≤ 18 GB.
+  STEP-route solids (`solid_*`, cross-check only, D8) timed out at 2 h stuck in optimisation (1–2 GB): resubmitted
+  6 h, niced (20881394).
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
@@ -117,7 +122,8 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
 | S3 L-bracket rows (D9 decks), 8 cores, 40 GB / 2.5 h | 20881199 (was 20880182) | 6caaef9 | bg → driver post |
 | ~~S2 pilot~~ done: 8 cores chosen | 20878912 / 20878913 | 8c2ae2b | – |
 | S3 uniform L-bracket s1 (D9) + static-first cross-check post | 20881288 / 20881289 | c07d4e3 | bg → driver post |
-| S1 mesh solids (12 rows), 24 GB / 2 h | 20878267 | ddbf805 | watch_array → S1 gate, S2 pilot |
+| S3 reference solids (5 rows), 8 cores, 48 GB / 5 h | 20881400 | c265eb7 | bg → driver post |
+| ~~S1 mesh solids (12 rows), 24 GB / 2 h~~ solidstl done; solid_* rerun 20881394 | 20878267 | ddbf805 | watch_array → S1 gate, S2 pilot |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
 | ~~S0 bundle surfaces (10, incl. dfamon)~~ done, PASS | 20877534 | 3394a11 | bg watcher → S0 table |
 | ~~bundle re-upload check~~ | stopped 23:1x: transfer 2 arrived | – | – |
