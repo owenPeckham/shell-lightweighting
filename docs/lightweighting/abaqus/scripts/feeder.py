@@ -129,7 +129,7 @@ def make_riks(riks_bases):
     for base in riks_bases:
         if not has(base, 'POST_OK'):
             continue
-        for T in 'ABC':
+        for T in 'A':                                      # B/C only by riks_bc_rule (Owen, 15 Dec)
             tag = '%s_riks%s' % (base, T)
             if tag in have:
                 continue
@@ -141,6 +141,41 @@ def make_riks(riks_bases):
             open(os.path.join(S, 'designs.tsv'), 'a').write('%s %s %s %s - riks\n' % (tag, part, base, '1' if sc == '1' else '0.' + sc))
             added.append(tag); log('riks deck %s: %s' % (tag, res))
     return added
+
+
+def riks_bc_rule(bases, within=1.10):
+    """Riks tables B/C for a design only where lambda_nl (table A, a real limit point) is the lowest of lambda1,
+    lambda_S (D13, D = 1.0 mm) and lambda_nl, and the next factor is within 10 % of it (Owen, 15 Dec). Solids: never
+    (chapter4's B/C values are cited). The decision is written once to <base>_riksA/BC_DECISION.json."""
+    have = {r['tag'] for r in rows()}
+    for base in bases:
+        ra = base + '_riksA'
+        dec = os.path.join(RUNS, ra, 'BC_DECISION.json')
+        if base.startswith('solid') or os.path.exists(dec) or not has(ra, 'POST_OK'):
+            continue
+        try:
+            rk = json.load(open(os.path.join(RUNS, ra, ra + '_riks.json')))
+            lam1 = json.load(open(os.path.join(RUNS, base, base + '_a5.json')))['lambda1']
+            lamS = 48.3 / json.load(open(os.path.join(RUNS, base, base + '_sigma_D1.json')))['sigma_bar_MPa']
+        except Exception as e:   # noqa: BLE001
+            continue                                        # base not fully post-processed yet (D13 back-fill)
+        lnl = rk['lambda_nl']; f = {'lambda1': lam1, 'lambda_S_D1': lamS, 'lambda_nl_A': lnl}
+        nxt = min(v for k, v in f.items() if k != 'lambda_nl_A')
+        run = rk.get('criterion') == 'limit point' and lnl <= nxt and nxt / lnl <= within
+        if run:
+            for T in 'BC':
+                t = '%s_riks%s' % (base, T)
+                for m in ('FAILED_abq_x2', 'HOLD_REASON.txt'):
+                    if has(t, m):
+                        os.remove(os.path.join(RUNS, t, m))
+                if t not in have:
+                    res = sh('%s %s %s %s --table %s' % (PY, os.path.join(S, 'lw_riks.py'), RUNS, base, T))
+                    if 'ERR' in res:
+                        log('riks deck %s FAILED: %s' % (t, res[-200:])); continue
+                    r0 = next(r for r in rows() if r['tag'] == ra)
+                    open(os.path.join(S, 'designs.tsv'), 'a').write('%s %s %s %s - riks\n' % (t, r0['part'], base, r0['scale']))
+        json.dump(dict(run_BC=run, factors=f, criterion=rk.get('criterion'), within=within), open(dec, 'w'), indent=1)
+        log('riks B/C rule %s: %s (factors %s, %s)' % (base, 'RUN B/C' if run else 'skip', {k: round(v, 3) for k, v in f.items()}, rk.get('criterion')))
 
 
 def first_peak(sta):
@@ -246,6 +281,7 @@ def main():
         make_bil()
         d13_backfill()
         riks_guard()
+        riks_bc_rule(a.riks_bases.split(','))
         R = rows()
         ready = []
         for r in R:

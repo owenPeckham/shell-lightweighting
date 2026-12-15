@@ -8,7 +8,7 @@ Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WOR
 ## ETAs (15 Dec 15:40Z; supersede the 08:01 ones)
 S4 at the primary level (s667): cshell Cantilever tonight (17:40 if the running solve finishes, else ~midnight), dshell
 MBB ~midnight, cshell MBB 16 Dec ~04:00–08:00 (its s1 mesh later, for convergence only). dshell L-bracket s444 ~22:00.
-D15 bilateral ~02:00 (16 Dec). Riks table A designs ~16 Dec evening; B/C ~17–18 Dec. dfamon and S5 ~17 Dec. Report
+D15 bilateral ~02:00 (16 Dec). Riks table A designs ~16 Dec evening; B/C only where D16 asks for them. dfamon and S5 ~17 Dec. Report
 draft (S4 + D13–D15) ~16 Dec midday, final ~18 Dec. Slipped from the 08:01 ETAs because the 3.3–3.7 M-node linear
 runs were I/O-bound at 64 GB and hit their 8–9 h limits (now 128 GB / ≤ 20 h) and the cshell MBB s1 mesh timed out at 10 h.
 
@@ -259,6 +259,13 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   s667 run is still in Lanczos.
 - L-bracket zero-mode diagnostic 2 (−1 < λ < 1): Lanczos accepted 0 eigenvalues before its 6 h limit → the 8 near-zero
   values of 20881199_1 were artefacts of the failed Lanczos pass, not modes of the design.
+
+- **D16 (Owen, 15 Dec ~15:50): Riks tables.** Table A for every design. Tables B/C only where λ_NL (table A, a real
+  limit point) governs P_cap and the next factor (λ₁ or λ_S at D = 1.0 mm) is within 10 % of it: the feeder decides per
+  design (`BC_DECISION.json` in the riksA folder) and builds or releases B/C. Solids: cite chapter4's B/C
+  (`results/test_comparison.csv`, λ_NL·P0): Cantilever B 0.610 / C 0.606 kN, L-bracket B 0.740 / C 0.639 kN, MBB no
+  limit point; this study's table A: 0.606 / 0.682 kN. The 14 existing B/C rows are held (FAILED_abq_x2 +
+  HOLD_REASON.txt, not failures). Report sentence: "plastic-table uncertainty changes P_cap by x %".
 
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
