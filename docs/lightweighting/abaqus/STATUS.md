@@ -218,6 +218,26 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   chapter4 saw on the L-bracket), then re-shifted until its 3 h limit; diagnostic 2 brackets −1 < λ < 1
   (`diagzero2-cshell-default-lbracket-s1`, via the feeder). The λ ≥ 1 production run of that row completed (42 GB).
 
+- **D13 (Owen, 15 Dec): stress measure σ̄ with sphere diameter D = 1.0 mm and a 1.0 mm excluded band** for every design
+  and same-pipeline solid; λ_Y = 36.6/σ̄, λ_S = 48.3/σ̄, linear P_cap proxies P0·min(λ₁, λ_Y) and P0·min(λ₁, λ_S)
+  (columns `sigma_bar_D1_MPa`, `lambda_Y_D1`, `lambda_S_D1`, `P_cap_Y_D1_kN`, `P_cap_S_D1_kN`, `P_cap_D1_governing`).
+  The D = h_TO columns (0.84 / 0.71 mm) stay as secondary (`sigma_bar_MPa`, `lambda_Y`, `lambda_S`, `P_cap_*_hTO_kN`).
+  Done from the kept field outputs (`d13_sigma.py`: vendored stress_measure with diam_mult = band_mult = 1.0/h_TO); every
+  finished linear row kept its `_field.npz`, so nothing needs re-solving. New rows get it in run_post.sh; rows posted
+  earlier are back-filled by the feeder (`run_d13.sh`). Check: solid L-bracket s1 σ̄ 28.16 MPa at D = 1.0 vs 31.11 at h_TO.
+- **D14 (Owen, 15 Dec): primary mesh level = the one graded at t/3.** The size field is t/2 clipped to [0.6, 2.0] mm,
+  times the scale, so scale 0.667 gives t/3 in the walls (clip [0.4, 1.33] mm): **tag `_s667` is primary** (column
+  `primary`). Convergence is judged on c and λ₁ between s667 and each adjacent level (s1 coarser; s444 finer where it
+  exists), ≤ 2 % (`converged_2pct`, `dc/dlambda1_vs_coarser`, `_vs_finer`). Non-converging designs: propose local
+  through-thickness refinement or solid-shell elements, do not run without asking; ask before any job > 250 GB or 48 h.
+  Riks (setup unchanged) stays at s1 where s1 and s667 agree within 2 % (solids < 0.25 %, cshell L-bracket 0.06 %);
+  otherwise it is rebuilt at the primary level (dshell rows held for this).
+- **D15 (Owen, 15 Dec): MBB bilateral feet.** For every MBB design and its same-pipeline solid, an extra run `<tag>_bil`
+  (`make_bil.py`): U3 = 0 on the feet faces (FEET_FACES: z = 0, |x| < 100, the D12 region), no contact and no floor;
+  reported beside the frictionless-contact result, which stays. Judged against λ* = 12.63 (chapter4 D25, bilateral)
+  and c* = 63.05. The feeder creates the decks for every meshed MBB row and runs them after the jobs already queued
+  (priority after the linear rows, before Riks), within the token and slot caps.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|

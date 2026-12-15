@@ -98,6 +98,8 @@ def mesh_nodes(tag):
 def priority(tag):
     if tag.startswith('cshell-dfamon'):
         return (3, 0, 0, tag)
+    if tag.endswith('_bil'):
+        return (0, 1, 0 if tag.startswith('solid') else 1, tag)
     riks = '_riks' in tag
     solid = tag.startswith('solid')
     tool = 0 if solid else (1 if tag.startswith('cshell') else 2)
@@ -140,6 +142,39 @@ def make_riks(riks_bases):
     return added
 
 
+def make_bil():
+    """D15: a <tag>_bil row for every meshed MBB linear row (and its solid), beside the frictionless-contact result."""
+    have = {r['tag'] for r in rows()}
+    for r in rows():
+        t = r['tag']
+        if r['part'] != 'mbb' or any(x in t for x in ('_riks', '_bil', 'diag')) or not has(t, 'MESH_OK') or (t + '_bil') in have:
+            continue
+        if not os.path.exists(os.path.join(RUNS, t, t + '.inp')):
+            continue
+        res = sh('%s %s %s %s' % (PY, os.path.join(S, 'make_bil.py'), RUNS, t))
+        if 'ERR' in res:
+            log('bil deck %s FAILED: %s' % (t, res[-200:])); continue
+        open(os.path.join(S, 'designs.tsv'), 'a').write('%s_bil mbb %s %s - bil\n' % (t, t, r['scale']))
+        log('bil deck %s_bil: %s' % (t, res))
+
+
+def d13_backfill():
+    """D13 sigma-bar (D = 1.0 mm) for rows post-processed before the D13 step existed (CPU job, no licence)."""
+    todo = [r for r in rows() if has(r['tag'], 'POST_OK') and has(r['tag'], r['tag'] + '_field.npz')
+            and not has(r['tag'], r['tag'] + '_sigma_D1.json') and not queued(r['tag'], 'd13')]
+    if not todo:
+        return
+    lst = os.path.join(B, 'lists', 'd13_%d.txt' % int(time.time()))
+    open(lst, 'w').write(''.join('%s %s\n' % (r['tag'], r['part']) for r in todo))
+    code = os.path.realpath(os.path.join(B, 'code', 'LATEST'))
+    jid = sh('sbatch --parsable --export=ALL,LW_CODE=%s --job-name=lw_d13 --array=0-%d%%8 %s/run_d13.sh %s'
+             % (code, len(todo) - 1, code, lst))
+    if jid.isdigit():
+        for r in todo:
+            open(os.path.join(RUNS, r['tag'], 'd13_QUEUED'), 'w').write(jid)
+    log('d13 backfill %d rows: %s' % (len(todo), jid[-120:]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--interval', type=int, default=300); ap.add_argument('--cap', type=int, default=800)
@@ -153,6 +188,8 @@ def main():
     while not os.path.exists(os.path.join(B, 'STOP')):
         regate_pending()
         make_riks(a.riks_bases.split(','))
+        make_bil()
+        d13_backfill()
         R = rows()
         ready = []
         for r in R:

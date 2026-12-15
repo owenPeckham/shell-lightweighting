@@ -55,8 +55,18 @@ def main():
                      sigma_bar_MPa=A.get('sigma_star_MPa'), s_raw_MPa=A.get('s_raw_MPa'),
                      RF_z_N=A.get('RF_support_sum_z_N'), mode1_type_L5=A.get('mode1_type'),
                      eigs=json.dumps([round(A['eig%d' % i], 4) for i in range(1, 11) if 'eig%d' % i in A]))
-            if r.get('sigma_bar_MPa'):
+            if r.get('sigma_bar_MPa'):          # D = h_TO (0.84 / 0.71 mm): secondary since D13
                 r['lambda_Y'] = 36.6 / r['sigma_bar_MPa']; r['lambda_S'] = 48.3 / r['sigma_bar_MPa']
+                r['P_cap_Y_hTO_kN'] = 0.2 * min(r['lambda1'], r['lambda_Y']); r['P_cap_S_hTO_kN'] = 0.2 * min(r['lambda1'], r['lambda_S'])
+        sj = os.path.join(d, tag + '_sigma_D1.json')   # D13 (Owen, 15 Dec): D = 1.0 mm, band 1.0 mm: primary
+        if os.path.exists(sj):
+            S1 = json.load(open(sj))
+            r['sigma_bar_D1_MPa'] = S1['sigma_bar_MPa']; r['lambda_Y_D1'] = 36.6 / S1['sigma_bar_MPa']
+            r['lambda_S_D1'] = 48.3 / S1['sigma_bar_MPa']
+            if 'lambda1' in r:
+                r['P_cap_Y_D1_kN'] = 0.2 * min(r['lambda1'], r['lambda_Y_D1'])
+                r['P_cap_S_D1_kN'] = 0.2 * min(r['lambda1'], r['lambda_S_D1'])
+                r['P_cap_D1_governing'] = 'buckling (lambda1)' if r['lambda1'] <= r['lambda_S_D1'] else 'strength (lambda_S)'
         lj = os.path.join(d, tag + '_lw.json')
         if os.path.exists(lj):
             Lw = json.load(open(lj))
@@ -64,6 +74,8 @@ def main():
             r.update(mode1_tag=Lw.get('mode1_tag'), mode1_bc=Lw.get('mode1_bc'), mode1_E_v=m1.get('E_v'), mode1_V_v=m1.get('V_v'),
                      modes_tags=json.dumps([x['tag'][0] + ('b' if x['bc'] else '') for x in Lw['modes']]))
         ct, lt = THESIS[part]
+        if part == 'mbb' and bc == 'bil':     # D15: bilateral feet judged against chapter4 D25 lambda* 12.63, c* 63.05
+            lt = LSTAR_D25['mbb']
         if 'c_Nmm' in r:
             r['c_vs_thesis'] = r['c_Nmm'] / ct - 1; r['lambda1_vs_thesis'] = r['lambda1'] / lt - 1
             if part in LSTAR_D25:
@@ -93,6 +105,22 @@ def main():
             q = idx[(r['design'], r['part'], sc[sc.index(r['scale']) - 1], r['bc'])]
             if 'c_Nmm' in q:
                 r['dc_vs_coarser'] = r['c_Nmm'] / q['c_Nmm'] - 1; r['dlambda1_vs_coarser'] = r['lambda1'] / q['lambda1'] - 1
+    # D14 (Owen, 15 Dec): primary level = scale 0.667 (size t/3 in walls); converged = c and lambda1 within 2 % of
+    # each adjacent level (s1 coarser, s444 finer where it exists)
+    for r in rows:
+        r['primary'] = abs(r['scale'] - 0.667) < 1e-6
+    for r in rows:
+        if not r['primary'] or 'c_Nmm' not in r:
+            continue
+        ch = []
+        if r.get('dc_vs_coarser') is not None:
+            ch.append((r['dc_vs_coarser'], r['dlambda1_vs_coarser']))
+        fin = idx.get((r['design'], r['part'], 0.444, r['bc']))
+        if fin and 'c_Nmm' in fin:
+            ch.append((fin['c_Nmm'] / r['c_Nmm'] - 1, fin['lambda1'] / r['lambda1'] - 1))
+            r['dc_vs_finer'] = ch[-1][0]; r['dlambda1_vs_finer'] = ch[-1][1]
+        if ch:
+            r['converged_2pct'] = all(abs(a_) <= 0.02 and abs(b_) <= 0.02 for a_, b_ in ch)
     keys = []
     for r in rows:
         keys += [k for k in r if k not in keys]
