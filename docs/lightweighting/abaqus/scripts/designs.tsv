@@ -47,3 +47,10 @@ dshell-rw2_default_lbracket_s1_riksA lbracket dshell-rw2_default_lbracket_s1 1 -
 dshell-rw2_default_lbracket_s1_riksB lbracket dshell-rw2_default_lbracket_s1 1 - riks
 dshell-rw2_default_lbracket_s1_riksC lbracket dshell-rw2_default_lbracket_s1 1 - riks
 diagzero2-cshell-default-lbracket-s1 lbracket cshell-default_lbracket_s1 1 - diag
+cshell-default_lbracket_s1_riksA lbracket cshell-default_lbracket_s1 1 - riks
+cshell-default_lbracket_s1_riksB lbracket cshell-default_lbracket_s1 1 - riks
+cshell-default_lbracket_s1_riksC lbracket cshell-default_lbracket_s1 1 - riks
+dshell-rw2_default_mbb_s1_riksA mbb dshell-rw2_default_mbb_s1 1 - riks
+dshell-rw2_default_mbb_s1_riksB mbb dshell-rw2_default_mbb_s1 1 - riks
+dshell-rw2_default_mbb_s1_riksC mbb dshell-rw2_default_mbb_s1 1 - riks
+dshell-rw2_default_lbracket_s444 lbracket /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/L-bracket/final_design.stl 0.444 /user/work/ub19899/shell-lightweighting/abaqus/designs/t2/dshell_rw2_default/L-bracket/summary.json final
