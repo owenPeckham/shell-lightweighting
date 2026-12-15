@@ -334,6 +334,16 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   2 % rule re-applied: cshell L-bracket and all solids pass; uniform and dshell fail. dshell third level approved and
   queued; **uniform third level (s444) proposed to Owen, not started.** Riks for both waits.
 
+- **Why the uniform and dshell L-bracket λ₁ do not converge [measured, 15 Dec 23:4x]: bolt-hole rim modes.** The unstable
+  low modes have E_bc = 1.00 (all strain energy within 2 mm of the coupled hole wall) and peak on the hole rim, where
+  the kinematic coupling makes a stress singularity. They sit at λ × raw peak stress = 1 830–2 800 MPa, i.e. ≥ E
+  (1 760 MPa): single elements losing stiffness in a linear analysis, not buckling of the part [inference, consistent in
+  6 of 6 rows]. Lowest mode with E_bc ≤ 0.5: uniform **17.017 → 17.016** (s1 → s667, converged; λ/λ₁,₀ 1.656), cshell
+  11.938 → 11.931 (already λ₁), dshell s667 10.368 (1.009), dshell s1 unknown (all 10 modes are rim modes).
+  **Proposed to Owen (not applied):** λ₁ = lowest mode with E_bc ≤ 0.5, raw λ₁ kept beside it; more modes (30) where rim
+  modes fill the list: dshell s1 rerun, and s444. A finer mesh alone cannot fix this. Check the cshell Cantilever's
+  1.57 / 1.97 the same way.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
