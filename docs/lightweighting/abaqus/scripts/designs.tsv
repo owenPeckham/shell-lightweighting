@@ -43,3 +43,6 @@ solidstl_mbb_s1_riksC mbb solidstl_mbb_s1 1 - riks
 cshell-uniformwall2_lbracket_s1_riksA lbracket cshell-uniformwall2_lbracket_s1 1 - riks
 cshell-uniformwall2_lbracket_s1_riksB lbracket cshell-uniformwall2_lbracket_s1 1 - riks
 cshell-uniformwall2_lbracket_s1_riksC lbracket cshell-uniformwall2_lbracket_s1 1 - riks
+dshell-rw2_default_lbracket_s1_riksA lbracket dshell-rw2_default_lbracket_s1 1 - riks
+dshell-rw2_default_lbracket_s1_riksB lbracket dshell-rw2_default_lbracket_s1 1 - riks
+dshell-rw2_default_lbracket_s1_riksC lbracket dshell-rw2_default_lbracket_s1 1 - riks

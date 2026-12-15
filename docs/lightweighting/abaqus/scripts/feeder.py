@@ -34,6 +34,8 @@ def sh(cmd, env=None):
 def rows():
     out = []
     for ln in open(os.path.join(S, 'designs.tsv')):
+        if ln.startswith('#DFAMON '):
+            ln = ln[len('#DFAMON '):]                 # dfamon rows: brief §2, last, linear only (priority below)
         if ln.startswith('#') or not ln.strip():
             continue
         t = ln.split()
@@ -53,6 +55,30 @@ def queued(tag, st):
     return bool(jid) and bool(subprocess.run('squeue -h -j %s' % jid, shell=True, capture_output=True, text=True).stdout.strip())
 
 
+MAX_ATTEMPTS = 2
+
+
+def attempts(tag, st):
+    f = os.path.join(RUNS, tag, st + '_ATTEMPTS')
+    return int(open(f).read().strip() or 0) if os.path.exists(f) else 0
+
+
+def bump(tag, st):
+    os.makedirs(os.path.join(RUNS, tag), exist_ok=True)
+    n = attempts(tag, st) + 1
+    open(os.path.join(RUNS, tag, st + '_ATTEMPTS'), 'w').write(str(n))
+    return n
+
+
+def parked(tag, st):
+    return os.path.exists(os.path.join(RUNS, tag, 'FAILED_%s_x%d' % (st, MAX_ATTEMPTS)))
+
+
+def park(tag, st):
+    open(os.path.join(RUNS, tag, 'FAILED_%s_x%d' % (st, MAX_ATTEMPTS)), 'w').close()
+    log('PARKED %s: %s failed %d times; needs a person' % (tag, st, MAX_ATTEMPTS))
+
+
 def tokens():
     r, p = sh(os.path.join(S, 'abq_tokens.sh')).split()[:2]
     return int(r), int(p)
@@ -70,6 +96,8 @@ def mesh_nodes(tag):
 
 
 def priority(tag):
+    if tag.startswith('cshell-dfamon'):
+        return (3, 0, 0, tag)
     riks = '_riks' in tag
     solid = tag.startswith('solid')
     tool = 0 if solid else (1 if tag.startswith('cshell') else 2)
@@ -116,6 +144,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--interval', type=int, default=300); ap.add_argument('--cap', type=int, default=800)
     ap.add_argument('--slots', type=int, default=48)
+    ap.add_argument('--until', type=float, default=0, help='epoch seconds: return 3 at this time (the Slurm wrapper resubmits)')
     ap.add_argument('--riks-bases', default='solidstl_cantilever_s1,solidstl_lbracket_s1,solidstl_mbb_s1,'
                     'cshell-default_cantilever_s1,cshell-default_lbracket_s1,cshell-default_mbb_s1,cshell-uniformwall2_lbracket_s1,'
                     'dshell-rw2_default_lbracket_s1,dshell-rw2_default_mbb_s1')
@@ -125,7 +154,14 @@ def main():
         regate_pending()
         make_riks(a.riks_bases.split(','))
         R = rows()
-        ready = [r for r in R if has(r['tag'], 'MESH_OK') and not has(r['tag'], 'ABQ_OK') and not queued(r['tag'], 'abq')]
+        ready = []
+        for r in R:
+            t = r['tag']
+            if not has(t, 'MESH_OK') or has(t, 'ABQ_OK') or queued(t, 'abq') or parked(t, 'abq'):
+                continue
+            if attempts(t, 'abq') >= MAX_ATTEMPTS:
+                park(t, 'abq'); continue
+            ready.append(r)
         ready.sort(key=lambda r: priority(r['tag']))
         for r in ready:
             held, pend = tokens()
@@ -135,19 +171,40 @@ def main():
             mn = mesh_nodes(r['tag']) / 1e6
             mem = int(min(96 if riks else 64, max(32, math.ceil(1.3 * (10 + 25 * mn) * (1.25 if riks else 1.0)))))   # out-of-core above (min memory 2-6 GB measured)
             tim = '24:00:00' if riks else '%02d:00:00' % min(23, max(2, math.ceil(1.5 + 2.0 * mn)))
-            res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1'))
+            res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1'))
+            if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
+                bump(r['tag'], 'abq')
             log('submit %s (%.2f M nodes, %d GB, %s, held %d pending %d): %s' % (r['tag'], mn, mem, tim, held, pend, res[-120:]))
             time.sleep(3)
+        # meshes that ended without a mesh (timeout / OOM): resubmit once with 20 h, 64 GB
+        for r in R:
+            t = r['tag']
+            if '_riks' in t or has(t, 'MESH_OK') or queued(t, 'mesh') or parked(t, 'mesh'):
+                continue
+            d = os.path.join(RUNS, t)
+            if not os.path.isdir(d) or any(x.startswith('MESH_REJECTED') for x in os.listdir(d)):
+                continue
+            ml = os.path.join(d, 'mesh.log')
+            if not os.path.exists(ml) or 'DONE {' in open(ml).read():
+                continue                                   # never started, or finished (regate handles it)
+            if attempts(t, 'mesh') >= MAX_ATTEMPTS:
+                park(t, 'mesh'); continue
+            res = sh('%s mesh' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % t, MEM='64G', TIME='20:00:00', MAXK='1', DFAMON='1'))
+            bump(t, 'mesh'); log('mesh resubmit %s (20 h, 64 GB): %s' % (t, res[-80:]))
+        sh('%s %s > /dev/null' % (PY, os.path.join(S, 'collect.py')))
         post = [r for r in R if has(r['tag'], 'ABQ_OK') and not has(r['tag'], 'POST_OK') and not queued(r['tag'], 'post')]
         if post:
-            log('post %s: %s' % ([r['tag'] for r in post], sh('%s post' % os.path.join(S, 'driver.sh'))[-120:]))
+            log('post %s: %s' % ([r['tag'] for r in post], sh('%s post' % os.path.join(S, 'driver.sh'), env=dict(DFAMON='1'))[-120:]))
         todo = [r for r in rows() if not has(r['tag'], 'POST_OK') and has(r['tag'], 'MESH_OK')]
-        mine = sh("squeue -u $USER -h -o %j | grep -c '^lw_'")
+        mine = sh("squeue -u $USER -h -o %j | grep '^lw_' | grep -vc '^lw_feeder'")
         if not todo and mine in ('0', ''):
-            log('nothing left: feeder stops'); break
+            log('nothing left: feeder stops'); log('feeder end'); return 0
+        if a.until and time.time() + a.interval > a.until:
+            log('feeder deadline reached: the wrapper resubmits'); return 3
         time.sleep(a.interval)
-    log('feeder end')
+    log('feeder end (STOP file)')
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
