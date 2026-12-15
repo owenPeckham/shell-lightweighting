@@ -20,12 +20,11 @@ others=$(squeue -u $USER -h -n lw_feeder -t R -o %A | grep -v "^${SLURM_JOB_ID}$
 cd $W
 UNTIL=$(( $(date +%s) + 3*86400 - 3600 ))          # one hour before the 3-day limit
 echo "feeder job $SLURM_JOB_ID on $(hostname) $(date), until $(date -d @$UNTIL)"
-# After ABAQUS_DONE: 467, not 800: 333 tokens reserved for the G5 / fixed-feet Ch 5 MBB solves (pf_*), as relayed by
-# the session on generative-design issue 6, 15 Dec; back to 800 when that session reports its solves finished.
-# Study cap 578 (Owen 15 Dec): 222 tokens left for chapter4-requirements study/prerun (pr_abq_*); back to 800 by
-# itself once that study's driver writes ABAQUS_DONE. Total over all Abaqus jobs stays <= 800 throughout.
-$B/venv/bin/python -u $S/feeder.py --interval 300 --until $UNTIL --cap 578 --total-cap 800 \
-  --restore-when /user/work/ub19899/Chapter_4/prerun/ABAQUS_DONE --restore-cap 467
+# Token shares (Owen, 15 Dec ~23:00 UTC): total over all Abaqus jobs 1,600; this study 1,156 until chapter4's prerun study
+# writes ABAQUS_DONE (prerun + pf_* have 444), then 934 (pf_* Ch 5 MBB solves have 666). Replaces 800 / 578 / 467.
+# The feeder pauses submissions while the university pool has < 15 % free.
+$B/venv/bin/python -u $S/feeder.py --interval 300 --until $UNTIL --cap 1156 --total-cap 1600 \
+  --restore-when /user/work/ub19899/Chapter_4/prerun/ABAQUS_DONE --restore-cap 934
 RC=$?
 echo "feeder rc $RC $(date)"
 if [ $RC = 3 ] && [ ! -e $B/STOP ]; then

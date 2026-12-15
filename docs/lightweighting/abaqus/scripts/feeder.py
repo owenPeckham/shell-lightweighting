@@ -87,6 +87,18 @@ def tokens():
     return v[0], v[1], v[2], v[3]
 
 
+def pool_free():
+    """(free, total) tokens of the university's QXT pool, or None if the licence server does not answer"""
+    try:
+        out = subprocess.run(['bash', '-lc', 'module load apps/abaqus/2023-1 >/dev/null 2>&1; timeout 60 abaqus licensing dslsstat -usage'],
+                             capture_output=True, text=True, timeout=90).stdout
+    except subprocess.TimeoutExpired:
+        return None
+    v = [(int(c[6]), int(c[7])) for c in (ln.split('|') for ln in out.splitlines())
+         if len(c) > 7 and c[1].strip() == 'QXT' and c[6].strip().isdigit() and c[7].strip().isdigit()]
+    return (sum(t - u for t, u in v), sum(t for t, _ in v)) if v else None
+
+
 def slots():
     return int(sh("squeue -u $USER -h -r -t PD,R | wc -l") or 0)
 
@@ -144,6 +156,7 @@ def release_after_d19(tag='dshell-rw2_default_lbracket_s444'):
 
 
 WAITING = set()
+POOL = {'low': False}
 
 
 def riks_allowed(base):
@@ -351,7 +364,12 @@ def main():
                 park(t, 'abq'); continue
             ready.append(r)
         ready.sort(key=lambda r: priority(r['tag']))
-        for r in ready:
+        pool = pool_free() if ready else None
+        low = pool is not None and pool[0] < 0.15 * pool[1]
+        if low != POOL['low']:
+            POOL['low'] = low
+            log('licence pool %s: %d of %d tokens free' % ('LOW, submissions paused' if low else 'ok again', pool[0] if pool else -1, pool[1] if pool else -1))
+        for r in ready if not low else []:
             held, pend, held_lw, pend_lw = tokens()
             if a.cap - held_lw - pend_lw < TOK8 or a.total_cap - held - pend < TOK8 or slots() >= a.slots:
                 break
@@ -361,7 +379,7 @@ def main():
             if not riks:                   # in-core: 41.5 GB per M nodes measured (.dat), / 0.85; below Owen's 250 GB ask-limit
                 mem = int(min(200, max(32, math.ceil(50 * mn))))
             tim = '24:00:00' if riks else '%02d:00:00' % min(12, max(2, math.ceil(1.5 + 2.5 * mn)))
-            res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1'))
+            res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1', CAP=str(a.total_cap)))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')
             else:
