@@ -102,12 +102,21 @@ marker (`MESH_OK`, `ABQ_OK`, `POST_OK` in `runs/<tag>/`).
   solid included, so solid and designs use identical decks.
 - Pilot 8-core (20878913) started 01:34 on the Static-first deck (before D9): kept for the 8-core Static timing only.
 
+- S2 pilot [measured, 20878912 / 20878913; cshell-uniformwall2_lbracket_s1, 890 885 C3D10, Static-first deck, both
+  COMPLETED]: solver wall 3 710 s at 12 cores vs 4 392 s at 8 (−16 %), peak 34.9 / 34.5 GB. Token·time equal
+  (0.50 vs 0.49 M token·s) → **8 cores per job** (7 concurrent within 800 vs 5); memory 48 GB (35 GB + 30 %); time
+  2.5 h L-bracket, 5 h Cantilever/MBB designs (to be re-sized from S3).
+- The 12-core pilot ran in the row's own directory on the Static-first deck; its outputs are kept in
+  `runs/cshell-uniformwall2_lbracket_s1/static_first_pilot12/` (post 20881289, λ = 1 + μ) as a D9 equivalence check;
+  the row reruns on the D9 deck (20881288).
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
 | S1 mesh cshell designs: rerun of the timed-out rows | 20879917, 20878745, 20879982 | see Known problems | → regate if needed, S3 |
 | S3 L-bracket rows (D9 decks), 8 cores, 40 GB / 2.5 h | 20881199 (was 20880182) | 6caaef9 | bg → driver post |
-| S2 pilot: uniform L-bracket s1, 12 cores (= its S3 run) / 8 cores (copy pilotc8-…), 64 GB / 2 h, 246 tokens | 20878912 / 20878913 | 8c2ae2b | bg watcher → pick cores, size S3 |
+| ~~S2 pilot~~ done: 8 cores chosen | 20878912 / 20878913 | 8c2ae2b | – |
+| S3 uniform L-bracket s1 (D9) + static-first cross-check post | 20881288 / 20881289 | c07d4e3 | bg → driver post |
 | S1 mesh solids (12 rows), 24 GB / 2 h | 20878267 | ddbf805 | watch_array → S1 gate, S2 pilot |
 | GitHub watcher (all origin refs, 20 min) | bg shell | – | any push → pull, check |
 | ~~S0 bundle surfaces (10, incl. dfamon)~~ done, PASS | 20877534 | 3394a11 | bg watcher → S0 table |
