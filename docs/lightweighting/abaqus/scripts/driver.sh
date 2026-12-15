@@ -15,11 +15,14 @@ mkdir -p $B/lists; L=$(mktemp $B/lists/${ST}_$(date +%Y%m%d_%H%M%S)_XXXX.txt)
 { grep -v '^#' $T; [ -n "${DFAMON:-}" ] && sed -n 's/^#DFAMON //p' $T; } | grep -E "$ONLY" | while read TAG PART SRC SCALE SUMMARY REF; do
   [ -z "$TAG" ] && continue; D=$B/runs/$TAG
   [ -e $D/$(mark $ST) ] && continue
+  # skip rows already queued for this stage (marker <STAGE>_QUEUED holds the job id; stale if that job left the queue)
+  if [ -e $D/${ST}_QUEUED ] && squeue -h -j $(cat $D/${ST}_QUEUED) 2>/dev/null | grep -q .; then continue; fi
   P=$(prev $ST); [ -n "$P" ] && [ ! -e $D/$P ] && continue
   echo "$TAG $PART $SRC $SCALE $SUMMARY $REF" >> $L
 done
-N=$(wc -l < $L); [ $N = 0 ] && { echo NONE; rm $L; exit 0; }
+N=$(wc -l < $L); [ $N = 0 ] && { echo NONE; rm -f -- "${L:?}"; exit 0; }
 W="${WAIT:+--wait} --export=ALL,LW_CODE=$CODE"
+submit() {
 case $ST in
  s0)   sbatch --parsable $W --job-name=lw_s0 --array=0-$((N-1))%${MAXK:-10} $CODE/run_s0.sh $L;;
  mesh) sbatch --parsable $W --job-name=lw_mesh --time=${TIME:-03:00:00} --mem=${MEM:-48G} --array=0-$((N-1))%${MAXK:-8} $CODE/run_mesh.sh $L;;
@@ -32,3 +35,6 @@ case $ST in
          --array=0-$((N-1))%$K $CODE/run_abq.sh $L;;
  post) sbatch --parsable $W --job-name=lw_post --array=0-$((N-1))%${MAXK:-8} $CODE/run_post.sh $L;;
 esac
+}
+JID=$(submit)
+RC=$?; echo "$JID"; [ -n "$JID" ] && [ $RC = 0 ] && cut -d' ' -f1 $L | while read t; do echo "$JID" > $B/runs/$t/${ST}_QUEUED; done
