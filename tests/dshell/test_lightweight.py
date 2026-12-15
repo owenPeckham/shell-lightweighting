@@ -64,7 +64,10 @@ def _check_modes(rd, info):
     J = json.load(open(os.path.join(rd, "modes.json")))
     assert J["consistent"], J
     sol = J["designs"]["solid"]
-    assert len(sol["modes"]) == 3 and all(m["tag"] == "global" for m in sol["modes"]) and sol["cavity_mm3"] == 0.0
+    # solid: no cavity, so the energy tag (PLAN §12 B1 v1) is global for every mode. The distortion tag (v2,
+    # dshell/modetag.py) fits one rigid motion per joint, so a coarse solid's joint bending can read "local"
+    # (tiny case modes 2-3; the study solids give D 0.01-0.05): open question for Owen (STATUS).
+    assert len(sol["modes"]) == 3 and all(m["tag_energy"] == "global" for m in sol["modes"]) and sol["cavity_mm3"] == 0.0
     lams = [m["lam"] for m in sol["modes"]]
     assert lams == sorted(lams)
     S = json.load(open(os.path.join(rd, "summary.json")))
