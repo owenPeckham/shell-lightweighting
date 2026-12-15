@@ -161,6 +161,10 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   zero-mode diagnostic (20882310, running). dshell L-bracket s1 solved (20882721_1, 1 117 s). dshell MBB s1 remesh
   (D11, envelope 0.02 mm): 841 725 C3D10, median edge 0.84 mm, pad −2.0 % vs source → passes (D6b), S3 20883277.
 
+- 07:55: STEP-route solid meshes (`solid_*`, 20881394, 4.6 h in fTetWild optimisation) cancelled (mine): D8 approved, so
+  they were a cross-check only and held 40 cores against my fair share. Nice removed from the cshell-default MBB s667
+  mesh (20878745), now on the critical path.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
