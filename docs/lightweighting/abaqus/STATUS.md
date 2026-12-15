@@ -318,6 +318,11 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 - **D19 solids complete** [measured]: L-bracket s667 λ₁ 10.272 → 10.274; all four solids change ≤ 0.03 %, converged. λ₁,₀
   is now valid: cshell L-bracket λ₁/λ₁,₀ 1.161, c/c₀ 0.974 (converged, **meets**). Uniform s1 rerun (20895169) is solving.
 
+- Job sizing (15 Dec 23:2x; Owen, relayed: make best use of the licences): requests were far above need, so jobs waited
+  for nodes. Measured: uniform s1 Buckle-only 1.47 M nodes in-core 4 192 s; 2.07–2.23 M nodes 5 800–7 600 s at 48–80 GB.
+  Feeder now: ≤ 1.1 M nodes 1 h on `test`; ≤ 2.5 M 28 GB per M + 8; above that in-core 49 GB per M; time ~2× need, doubled
+  on retry; at most 3 pending jobs over 100 GB. Queued jobs resized in place.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|

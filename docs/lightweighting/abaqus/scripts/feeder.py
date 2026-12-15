@@ -404,13 +404,23 @@ def main():
             riks = '_riks' in r['tag']
             mn = mesh_nodes(r['tag']) / 1e6
             mem = int(min(96 if riks else 64, max(32, math.ceil(1.3 * (10 + 25 * mn) * (1.25 if riks else 1.0)))))   # out-of-core above (min memory 2-6 GB measured)
-            if not riks:                   # in-core: 41.5 GB per M nodes measured (.dat), / 0.85; below Owen's 250 GB ask-limit
-                mem = int(min(200, max(32, math.ceil(50 * mn))))
-            tim = '24:00:00' if riks else '%02d:00:00' % min(12, max(2, math.ceil(1.5 + 2.5 * mn)))
+            # Sized from measured runs (15 Dec): in-core 41.5 GB per M nodes; up to 2.3 M nodes 48 GB out-of-core took 1.1-2.1 h,
+            # so ask for little and start early; above 2.5 M nodes out-of-core timed out, so in-core. Doubled on a retry.
+            hrs = 24
+            if not riks:
+                mem = int(math.ceil(49 * mn)) if mn > 2.5 else int(max(32, math.ceil(28 * mn + 8)))
+                hrs = 1 if mn <= 1.1 else math.ceil(1 + (1.6 if mn > 2.5 else 2.0) * mn)
+                if attempts(r['tag'], 'abq'):
+                    hrs *= 2
+            tim = '%02d:00:00' % min(24, hrs)
+            q = sh("squeue -u $USER -h -r -o '%P %T %j %m'").splitlines()
+            if mem > 100 and sum(1 for x in q if ' PENDING lw_abq ' in x and int(re.sub(r'\D', '', x.split()[3]) or 0) > 100) >= 3:
+                continue                        # big-node jobs wait for hours: never let them fill the token share
+            test = hrs == 1 and sum(1 for x in q if x.startswith('test ')) < 4      # 5 per user on 'test'; leave one free
             if a.raise_until and (held_lw + pend_lw + TOK8 > base or held + pend + TOK8 > a.base_total) \
                     and time.time() + int(tim[:2]) * 3600 > a.raise_until:
                 continue                        # above the normal shares only what must end before the raise does
-            res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1', CAP=str(a.total_cap)))
+            res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1', CAP=str(a.total_cap), **({'SBATCH_PARTITION': 'test'} if test else {})))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')
             else:
