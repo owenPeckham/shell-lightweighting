@@ -7,7 +7,7 @@
 #SBATCH --partition=short
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=2G
+#SBATCH --mem=12G   # regate.py loads 4 M-face STLs (2 GB failed)
 #SBATCH --time=3-00:00:00
 #SBATCH --job-name=lw_feeder
 #SBATCH --output=/user/home/ub19899/shell-lightweighting/logs/%x_%j.out

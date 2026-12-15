@@ -51,6 +51,7 @@ if os.path.exists(J('_res.npz')):
 lam, idx, how = riks_limit(lpf, disp)
 sta = open(J('.sta')).read() if os.path.exists(J('.sta')) else ''
 out = dict(tag=tag, part=M['part'], riks=M.get('riks'), lambda_nl=lam, idx=idx, criterion=how, n_inc=int(len(lpf) - 1),
+           terminated=next((w for w in ('past_limit', 'time_limit', 'manual') if os.path.exists(os.path.join(d, 'TERMINATED_' + w))), None),
            lpf_max=float(np.max(lpf)) if len(lpf) else None, completed='COMPLETED SUCCESSFULLY' in sta,
            lpf=lpf.tolist(), disp=None if disp is None else disp.tolist())
 json.dump(out, open(J('_riks.json'), 'w'), indent=1, default=float)

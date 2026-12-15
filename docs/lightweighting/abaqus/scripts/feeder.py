@@ -143,6 +143,54 @@ def make_riks(riks_bases):
     return added
 
 
+def first_peak(sta):
+    """(number of increments, index of the first local maximum of LPF or None, peak, last LPF) from a Riks .sta"""
+    lpf = []
+    if os.path.exists(sta):
+        for ln in open(sta):
+            x = ln.split()
+            if len(x) >= 8 and x[0].isdigit() and x[1].isdigit() and 'U' not in x[2]:
+                try:
+                    lpf.append(float(x[6]))
+                except ValueError:
+                    pass
+    i = next((k for k in range(1, len(lpf) - 1) if lpf[k] >= lpf[k - 1] and lpf[k] > lpf[k + 1]), None)
+    return len(lpf), i, (lpf[i] if i is not None else None), (lpf[-1] if lpf else None)
+
+
+def riks_guard(n_after=60, frac=0.9, margin_min=45):
+    """End running Riks jobs gracefully (abaqus terminate over the job's .cid socket; run_abq then extracts):
+      'past_limit': >= n_after increments after the first LPF maximum and LPF below frac of it. lambda_nl is that first
+      maximum (chapter4 riks_limit), so the rest of the falling branch cannot change it;
+      'time_limit': less than margin_min left before the Slurm limit (a job killed at the limit is never extracted)."""
+    for r in rows():
+        t = r['tag']
+        if '_riks' not in t or has(t, 'ABQ_OK') or not queued(t, 'abq') or any(has(t, 'TERMINATED_' + w) for w in ('past_limit', 'time_limit')):
+            continue
+        jid = open(os.path.join(RUNS, t, 'abq_QUEUED')).read().strip()
+        q = subprocess.run('squeue -h -t R -j %s -o %%L' % jid, shell=True, capture_output=True, text=True).stdout.split()
+        if not q:
+            continue
+        tl = q[0]                                                  # D-HH:MM:SS or HH:MM:SS or MM:SS
+        d, rest = tl.split('-') if '-' in tl else ('0', tl)
+        parts = [int(x) for x in rest.split(':')]
+        left_min = int(d) * 1440 + (parts[0] * 60 + parts[1] if len(parts) == 3 else parts[0])
+        n, i, peak, last = first_peak(os.path.join(RUNS, t, t + '.sta'))
+        why = None
+        if i is not None and n - 1 - i >= n_after and last < frac * peak:
+            why = 'past_limit'
+        elif left_min < margin_min:
+            why = 'time_limit'
+        if why:
+            cmd = 'cd %s && module load apps/abaqus/2023-1 >/dev/null 2>&1; abaqus terminate job=%s' % (os.path.join(RUNS, t), t)
+            res = subprocess.run(['bash', '-lc', cmd], capture_output=True, text=True, timeout=180)
+            out = (res.stdout + res.stderr).strip()[-160:]
+            if 'Sent Terminate' in out:
+                open(os.path.join(RUNS, t, 'TERMINATED_' + why), 'w').write('%s incs %d first max %s at %s last %s left %d min\n'
+                                                                             % (time.strftime('%FT%T'), n, peak, i, last, left_min))
+            log('riks guard %s: %s (incs %d, first max %s, last %s, %d min left): %s' % (t, why, n, peak, last, left_min, out))
+
+
 def make_bil():
     """D15: a <tag>_bil row for every meshed MBB linear row (and its solid), beside the frictionless-contact result."""
     have = {r['tag'] for r in rows()}
@@ -197,6 +245,7 @@ def main():
         make_riks(a.riks_bases.split(','))
         make_bil()
         d13_backfill()
+        riks_guard()
         R = rows()
         ready = []
         for r in R:
