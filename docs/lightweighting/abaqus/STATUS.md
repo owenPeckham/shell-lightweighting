@@ -306,6 +306,11 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 - D19 reruns so far [measured]: solid λ₁ changes ≤ 0.03 % (Cantilever s1 3.1769, s667 3.1742 → 3.1752; L-bracket s1
   10.280 → 10.279): the solid references hold; L-bracket s667 and uniform s1 still to come.
 
+- **D18 result** [measured, solidstl_mbb_s667_fix; s1_fix in brackets]: fixed-feet solid MBB c 61.83 (61.81) N·mm, λ₁ 20.256
+  (20.259), σ̄ (D = 1.0 mm) 5.455 (5.463) MPa; mesh change ≤ 0.03 %: converged.
+- **D19 solids complete** [measured]: L-bracket s667 λ₁ 10.272 → 10.274; all four solids change ≤ 0.03 %, converged. λ₁,₀
+  is now valid: cshell L-bracket λ₁/λ₁,₀ 1.161, c/c₀ 0.974 (converged, **meets**). Uniform s1 rerun (20895169) is solving.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
