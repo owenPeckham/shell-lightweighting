@@ -5,10 +5,12 @@ Plan: `BRIEF_bluepebble_abaqus.md` (approved, Owen 2026-12-14). Branch `study/ab
 Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WORK/shell-lightweighting/abaqus/`
 (`designs/`, `runs/<tag>/`, `code/<sha>/` job snapshots, `lists/`, `venv/`). Logs `~/shell-lightweighting/logs/`.
 
-## ETAs (given to Owen 2026-12-15 08:01Z; linear measured, Riks estimated)
-S4 L-brackets ~09:00–10:30; Cantilever/dshell MBB fine ~11:00–15:00; cshell-default MBB (critical path, meshing)
-~14:00–19:00 → S4 complete ~19:00. S6 Riks solids ~14:00–18:00; designs ~16 Dec morning. dfamon S0–S4 ~this evening.
-S5 bounds ~16 Dec midday (deck writer to do). Report draft ~20:00, final ~16 Dec afternoon.
+## ETAs (15 Dec 15:40Z; supersede the 08:01 ones)
+S4 at the primary level (s667): cshell Cantilever tonight (17:40 if the running solve finishes, else ~midnight), dshell
+MBB ~midnight, cshell MBB 16 Dec ~04:00–08:00 (its s1 mesh later, for convergence only). dshell L-bracket s444 ~22:00.
+D15 bilateral ~02:00 (16 Dec). Riks table A designs ~16 Dec evening; B/C ~17–18 Dec. dfamon and S5 ~17 Dec. Report
+draft (S4 + D13–D15) ~16 Dec midday, final ~18 Dec. Slipped from the 08:01 ETAs because the 3.3–3.7 M-node linear
+runs were I/O-bound at 64 GB and hit their 8–9 h limits (now 128 GB / ≤ 20 h) and the cshell MBB s1 mesh timed out at 10 h.
 
 ## Next (resume here)
 1. S1 mesh arrays 20878267 (solids), 20878096 (cshell designs), 20878174 (dshell) → check `runs/*/…_mesh.json` (S0/S1 gates), then S2 pilot (solid L-bracket +
@@ -245,6 +247,18 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   reported beside the frictionless-contact result, which stays. Judged against λ* = 12.63 (chapter4 D25, bilateral)
   and c* = 63.05. The feeder creates the decks for every meshed MBB row and runs them after the jobs already queued
   (priority after the linear rows, before Riks), within the token and slot caps.
+
+- S6 solids, table A [measured .sta, 15:3x]: **Cantilever λ_NL 3.03** (limit at increment 42; λ₁ 3.177), **L-bracket
+  λ_NL 3.41** (increment 35; λ₁ 10.28). Both ended past their limit by the riks guard. MBB still rising (LPF 10.4 at
+  increment 73, λ₁ 11.89).
+- Riks guard (feeder): `abaqus terminate` over the job's .cid socket, then extraction, once ≥ 60 increments past the
+  first LPF maximum and below 90 % of it, or < 45 min before the Slurm limit. λ_NL = first maximum (riks_limit), unchanged.
+- **cshell Cantilever s1: Lanczos count failed again** although bounded at λ ≥ 1; it had accepted **1.573 and 1.968**
+  (then 5.50, 6.52, …) — real modes would mean λ₁/λ₁,₀ ≈ 0.50 and a failed requirement (tool 1.73). No mode shapes were
+  written. Rerun with the subspace eigensolver (lowest 10, λ ≤ 12; .inp.lanczos_lmin1 kept) to settle it; the primary
+  s667 run is still in Lanczos.
+- L-bracket zero-mode diagnostic 2 (−1 < λ < 1): Lanczos accepted 0 eigenvalues before its 6 h limit → the 8 near-zero
+  values of 20881199_1 were artefacts of the failed Lanczos pass, not modes of the design.
 
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
