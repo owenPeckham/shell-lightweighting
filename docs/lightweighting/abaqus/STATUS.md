@@ -5,6 +5,14 @@ Plan: `BRIEF_bluepebble_abaqus.md` (approved, Owen 2026-12-14). Branch `study/ab
 Worktree `$WORK/worktrees/shell-lightweighting/abaqus-reanalysis`; bulk in `$WORK/shell-lightweighting/abaqus/`
 (`designs/`, `runs/<tag>/`, `code/<sha>/` job snapshots, `lists/`, `venv/`). Logs `~/shell-lightweighting/logs/`.
 
+## FIRE AND FORGET (Owen, 16 Dec ~07:50)
+The feeder job `lw_feeder` finishes the study alone: remaining runs, Riks release (D14/D19/D20) and B/C (D16), one retry,
+results.csv and **`report.html`** (`report.py`) every 5 min. When nothing is left it writes `$WORK/shell-lightweighting/abaqus/STUDY_DONE`
+(with any row that failed twice) and stops. **Left then: commit and push results.csv, report.html, designs.tsv (compute nodes
+have no git), the D13–D15/D18–D20 numbers per design in HANDOVER, the INDEX.md report row.**
+Provisional rule (Claude): if a design's s1 mesh is the odd one out but s667 and s444 agree within 2 %, Riks is built at
+s667; the table still shows the strict 2 % rule (dshell L-bracket).
+
 ## Current plan (Owen, 15 Dec evening, D17–D19; supersedes the order and ETAs given earlier)
 Submission order (feeder `priority()`): (1) cshell Cantilever s667 and the s1 subspace rerun; (2) D19 Buckle-only reruns
 `_bk1` and D18 `_fix`; (3) L-bracket linear rows; (4) Riks table A for Cantilever and L-bracket designs, B/C by D16;

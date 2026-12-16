@@ -55,6 +55,7 @@ names in their text.
 | Report | Topic |
 | --- | --- |
 | [`lightweight_requirements.html`](docs/cshell/reports/lightweight_requirements.html) | Lightweighting at the thesis requirements (c ≤ c*, λ1 ≥ λ*): solid vs uniform shell vs dshell vs cshell on the three parts, sensitivities, ablations, modes, 3D views. Built by `docs/lightweighting/scripts/build_report.py` (rebuild: `sbatch docs/lightweighting/scripts/report_job.sh`); code on branch `study/lightweight-requirements`, on main |
+| [`report.html`](docs/lightweighting/abaqus/report.html) | Abaqus re-analysis of the lightweighted designs with the thesis supports: c, λ1, support bounds, Riks capacity. Built by `docs/lightweighting/abaqus/scripts/report.py`; on branch `study/abaqus-reanalysis` |
 | [`lightweight_study.html`](docs/cshell/reports/lightweight_study.html) | Earlier cshell lightweighting study (P-based, PR #4, now merged): K/K0, P/P0 ≥ 1; savings 2.4–14.9 % on the three parts, 30–50 % on stocky demo parts |
 
 ## How to run

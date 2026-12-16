@@ -220,16 +220,29 @@ def regate_pending():
             log('regate %s: %s' % (tag, sh('PYTHONPATH=%s %s %s %s %s %s' % (os.path.join(S, 'vendor_ch4', 'a5'), PY, os.path.join(S, 'regate.py'), d, tag, tol))[-200:]))
 
 
+def finer_pair_base(base):
+    """Provisional (Claude, 16 Dec, for unattended running): when s1 is the odd one out but s667 and s444 agree within 2 % in
+    c and lambda1, the pair counts as converged and Riks is built at s667. Returns that base or None."""
+    r = results().get(re.sub(r'_s\d+$', '_s667', base), {})
+    try:
+        ok = r.get('lambda1_valid') == 'True' and abs(float(r['dc_vs_finer'])) <= 0.02 and abs(float(r['dlambda1_vs_finer'])) <= 0.02
+    except (KeyError, ValueError, TypeError):
+        return None
+    return r['tag'] if ok else None
+
+
 def make_riks(riks_bases):
     have = {r['tag'] for r in rows()}
     added = []
+    s1_pair_failed = lambda b: results().get(re.sub(r'_s\d+$', '_s667', b), {}).get('converged_2pct') == 'False'
+    riks_bases = list(riks_bases) + [x for x in (finer_pair_base(b) for b in riks_bases if b.endswith('_s1') and s1_pair_failed(b)) if x]
     for base in riks_bases:
         if not has(base, 'POST_OK'):
             continue
         for T in 'A':                                      # B/C only by riks_bc_rule (Owen, 15 Dec)
             tag = '%s_riks%s' % (base, T)
             held = tag in have and has(tag, 'FAILED_abq_x2') and has(tag, 'HOLD_REASON.txt') and not has(tag, 'ABQ_OK')
-            if (tag in have and not held) or not riks_allowed(base):
+            if (tag in have and not held) or not (base.endswith('_s667') or riks_allowed(base)):
                 continue
             old = os.path.join(RUNS, tag, tag + '.inp')
             if held and os.path.exists(old) and not os.path.exists(old + '.held'):
@@ -381,6 +394,7 @@ def main():
     a = ap.parse_args()
     log('feeder start (study cap %d tokens, total cap %d, %d slots%s)' % (a.cap, a.total_cap, a.slots,
         ', restore to %d when %s exists' % (a.restore_cap, a.restore_when) if a.restore_when else ''))
+    idle = 0
     while not os.path.exists(os.path.join(B, 'STOP')):
         done = bool(a.restore_when) and os.path.exists(a.restore_when)
         base = a.base_restore if done else a.base_cap
@@ -395,7 +409,7 @@ def main():
         d13_backfill()                                      # no make_bil(): D17
         riks_guard()
         release_after_d19()
-        riks_bc_rule(a.riks_bases.split(','))
+        riks_bc_rule(a.riks_bases.split(',') + [re.sub(r'_s1$', '_s667', b) for b in a.riks_bases.split(',')])
         R = rows()
         ready = []
         for r in R:
@@ -467,13 +481,27 @@ def main():
             res = sh('%s mesh' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % t, MEM='64G', TIME='20:00:00', MAXK='1', DFAMON='1'))
             bump(t, 'mesh'); log('mesh resubmit %s (20 h, 64 GB): %s' % (t, res[-80:]))
         sh('%s %s > /dev/null' % (PY, os.path.join(S, 'collect.py')))
-        post = [r for r in R if has(r['tag'], 'ABQ_OK') and not has(r['tag'], 'POST_OK') and not queued(r['tag'], 'post')]
+        post = [r for r in R if has(r['tag'], 'ABQ_OK') and not has(r['tag'], 'POST_OK') and not queued(r['tag'], 'post')
+                and attempts(r['tag'], 'post') < 3]
         if post:
+            for r in post:
+                if bump(r['tag'], 'post') == 3:
+                    log('post of %s: last of 3 attempts' % r['tag'])
             log('post %s: %s' % ([r['tag'] for r in post], sh('%s post' % os.path.join(S, 'driver.sh'), env=dict(DFAMON='1'))[-120:]))
-        todo = [r for r in rows() if not has(r['tag'], 'POST_OK') and has(r['tag'], 'MESH_OK')]
+        # held and parked rows are not work in hand; what is left is named in the report
+        todo = [r for r in rows() if not has(r['tag'], 'POST_OK') and has(r['tag'], 'MESH_OK') and not parked(r['tag'], 'abq')
+                and not (has(r['tag'], 'ABQ_OK') and attempts(r['tag'], 'post') >= 3 and not queued(r['tag'], 'post'))]
+        left = ('%d analyses' % len(todo)) if todo else ''
+        out = sh("%s %s --left '%s'" % (PY, os.path.join(S, 'report.py'), left))
+        if 'ERR' in out:
+            log('report FAILED: %s' % out[-200:])
         mine = sh("squeue -u $USER -h -o %j | grep '^lw_' | grep -vc '^lw_feeder'")
-        if not todo and mine in ('0', ''):
-            log('nothing left: feeder stops'); log('feeder end'); return 0
+        # grep -c exits 1 on a zero count, which sh() marks; and follow-on rows (Riks) appear a cycle after their inputs
+        idle = idle + 1 if (not todo and (mine.split() or ['0'])[0] == '0') else 0
+        if idle >= 3:
+            bad = [r['tag'] for r in rows() if (parked(r['tag'], 'abq') and not has(r['tag'], 'HOLD_REASON.txt')) or (has(r['tag'], 'ABQ_OK') and not has(r['tag'], 'POST_OK'))]
+            open(os.path.join(B, 'STUDY_DONE'), 'w').write('%s\nfailed twice: %s\n%s\n' % (time.strftime('%FT%T'), bad or 'none', out))
+            log('nothing left: feeder stops; failed twice: %s' % (bad or 'none')); log('feeder end'); return 0
         if a.until and time.time() + a.interval > a.until:
             log('feeder deadline reached: the wrapper resubmits'); return 3
         time.sleep(a.interval)
