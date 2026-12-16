@@ -354,6 +354,11 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 - After ABAQUS_DONE (23:58) the study share is 934; three queued jobs cancelled by me to get back within it (two cshell
   Cantilever S5 rows, dfamon L-bracket s667); the feeder resubmits them.
 
+- **cshell Cantilever s667 (primary) MEETS both requirements [measured, 20893554, 16 Dec 01:15]:** c 156.42 N·mm, c/c₀ 0.976
+  (tool 0.981); λ₁ 5.498, λ₁/λ₁,₀ 1.73 (tool 1.73); mode 1 global, E_bc 0.04 (not a hole-rim mode). Shift 0.99. The
+  1.573 / 1.968 (and 6.518) of the failed s1 Lanczos pass do not exist here; its other values (5.498, 7.168, 8.320, 8.919)
+  match this spectrum. Mesh convergence waits for the s1 subspace run (20893553, running). In-core: 1 h 42 min.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
