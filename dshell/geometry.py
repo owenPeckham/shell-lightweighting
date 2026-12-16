@@ -102,6 +102,13 @@ def select_faces(table: list[dict], sel: dict) -> list[int]:
         n /= np.linalg.norm(n)
         cosmin = np.cos(np.radians(float(sel.get("tol_deg", 2.0))))
         out = [r["id"] for r in table if r["type"] == "Plane" and np.dot(r["normal"], n) >= cosmin]
+    elif t == "faceted_cylinder":       # a bore in a faceted STEP: planar facets on the cylinder given by axis, point, radius
+        ax = np.asarray(sel["axis"], float) / np.linalg.norm(sel["axis"])
+        tol, cosmax = float(sel.get("tol", 0.15)), np.sin(np.radians(float(sel.get("tol_deg", 10.0))))
+        rows = [r for r in table if r["type"] == "Plane" and abs(np.dot(r["normal"], ax)) <= cosmax]
+        d = np.array([r["centroid"] for r in rows]).reshape(-1, 3) - np.asarray(sel["point"], float)
+        dist = np.linalg.norm(d - np.outer(d @ ax, ax), axis=1)
+        out = [r["id"] for r, q in zip(rows, dist) if abs(q - float(sel["radius"])) <= tol]
     else:
         raise ValueError(f"unknown face selector type: {t}")
     box = sel.get("box") or {}
