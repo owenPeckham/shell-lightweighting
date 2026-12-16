@@ -14,7 +14,7 @@ import argparse, glob, json, math, os, re, subprocess, time
 S = os.path.dirname(os.path.abspath(__file__))
 B = '/user/work/ub19899/shell-lightweighting/abaqus'
 RUNS = os.path.join(B, 'runs')
-TOK8 = 111
+TOK8, TOK12 = 111, 135
 LOG = os.path.join(B, 'feeder.log')
 PY = os.path.join(B, 'venv', 'bin', 'python')
 
@@ -412,22 +412,30 @@ def main():
                 hrs = 1 if mn <= 1.1 else math.ceil(1 + (1.6 if mn > 2.5 else 2.0) * mn)
                 if attempts(r['tag'], 'abq'):
                     hrs *= 2
-            tim = '%02d:00:00' % min(24, hrs)
             q = sh("squeue -u $USER -h -r -o '%P %T %j %m'").splitlines()
             if mem > 100 and sum(1 for x in q if ' PENDING lw_abq ' in x and int(re.sub(r'\D', '', x.split()[3]) or 0) > 100) >= 3:
                 continue                        # big-node jobs wait for hours: never let them fill the token share
-            test = hrs == 1 and sum(1 for x in q if x.startswith('test ')) < 4      # 5 per user on 'test'; leave one free
-            if a.raise_until and (held_lw + pend_lw + TOK8 > base or held + pend + TOK8 > a.base_total) \
+            # 'test' (1 h, 5 jobs per user, one left free): <= 1.1 M nodes on 8 cores; up to 2 M nodes one attempt on 12
+            # cores in-core (dshell L-bracket, 1.49 M nodes: 31 min all in, 16 Dec), the normal queue if that overruns
+            cores, tok = 8, TOK8
+            test = not riks and not attempts(r['tag'], 'abq') and mn <= 2.0 and sum(1 for x in q if x.startswith('test ')) < 4
+            if test and mn > 1.1:
+                if a.cap - held_lw - pend_lw >= TOK12 and a.total_cap - held - pend >= TOK12:
+                    cores, tok, hrs, mem = 12, TOK12, 1, int(math.ceil(49 * mn + 14))
+                else:
+                    test = False
+            tim = '%02d:00:00' % min(24, hrs)
+            if a.raise_until and (held_lw + pend_lw + tok > base or held + pend + tok > a.base_total) \
                     and time.time() + int(tim[:2]) * 3600 > a.raise_until:
                 continue                        # above the normal shares only what must end before the raise does
-            res = sh('%s abq 8' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1', CAP=str(a.total_cap), **({'SBATCH_PARTITION': 'test'} if test else {})))
+            res = sh('%s abq %d' % (os.path.join(S, 'driver.sh'), cores), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1', CAP=str(a.total_cap), **({'SBATCH_PARTITION': 'test'} if test else {})))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')
             else:
                 log('SUBMIT FAILED %s: %s -- no further submissions this cycle' % (r['tag'], res[-200:]))
                 break
-            log('submit %s (%.2f M nodes, %d GB, %s; study held %d pending %d, all held %d pending %d): %s'
-                % (r['tag'], mn, mem, tim, held_lw, pend_lw, held, pend, res[-120:]))
+            log('submit %s (%.2f M nodes, %d cores%s, %d GB, %s; study held %d pending %d, all held %d pending %d): %s'
+                % (r['tag'], mn, cores, ', test' if test else '', mem, tim, held_lw, pend_lw, held, pend, res[-120:]))
             time.sleep(3)
         # meshes that ended without a mesh (timeout / OOM): resubmit once with 20 h, 64 GB
         for r in R:

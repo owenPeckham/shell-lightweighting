@@ -348,6 +348,12 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   (+0.18 / +0.67 %); λ₁ 2.707 / 3.302 (req 3.175), all modes away from the holes (E_bc ≤ 0.07). The subspace solver also
   returns reversed-load modes (5 of the 10 for min). cshell Cantilever s667 running since 23:28, s1 since 23:32.
 
+- S5 solid L-bracket [measured]: c min 1 163.98 / max 771.56 vs chapter4 1 162.7 / 767.41 N·mm (+0.11 / +0.54 %).
+- Test partition (16 Dec 00:40): dshell L-bracket S5 max solved in 25 min, 31 min all in, on 12 cores (20898259). The
+  feeder gives linear rows ≤ 2 M nodes one attempt there (12 cores, 135 tokens), then the normal queue.
+- After ABAQUS_DONE (23:58) the study share is 934; three queued jobs cancelled by me to get back within it (two cshell
+  Cantilever S5 rows, dfamon L-bracket s667); the feeder resubmits them.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|
