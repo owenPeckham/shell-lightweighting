@@ -373,6 +373,12 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   Riks A: cshell L-bracket increment 49, LPF 4.10, rising; cshell Cantilever started 06:24, ~15 min per increment. Left: s444,
   S5 cshell Cantilever and L-bracket min/max, uniform min.
 
+- **D20 (Owen, 16 Dec ~07:50): λ₁ = the lowest positive buckling mode with at most half its strain energy within 2 mm of the
+  coupled bolt-hole walls (E_bc ≤ 0.5).** Raw lowest mode kept as `lambda1_raw`; also `lambda1_E_bc`, `n_rim_modes_below`.
+  Used for ratios, convergence, P_cap, the B/C rule and the Riks imperfection mode (lw_riks.py). Reason: the rim modes
+  come from the stress singularity at the kinematic coupling and change with the mesh. Chapter 4 needs the same rule when
+  its λ₁ values are compared. With it: dshell L-bracket s1 reruns its Buckle step with 30 modes (`_bk1`), s444 asks for 30.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|

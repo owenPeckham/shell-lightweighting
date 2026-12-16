@@ -5,6 +5,7 @@ Model data and the Buckle step are the base deck's; only the data line changes a
 sigma-bar stay those of the base row). Writes <base>_bk1/ (the base row's outputs are not touched)."""
 import json, os, re, sys
 runs, base = sys.argv[1], sys.argv[2]
+NMODES = sys.argv[3] if len(sys.argv) > 3 else None          # D20: more modes where hole-rim modes fill the list
 SEP = '** ----------------------------------------------------------------\n'
 tag = base + '_bk1'; bd, od = os.path.join(runs, base), os.path.join(runs, tag)
 M = json.load(open(os.path.join(bd, base + '_mesh.json')))
@@ -13,7 +14,7 @@ txt = open(os.path.join(bd, base + '.inp')).read()
 i_bk, i_st = txt.index(SEP + '*Step, name=Buckle'), txt.index(SEP + '*Step, name=Static')
 model = txt[:min(i_bk, i_st)]
 bk = txt[i_bk:i_st] if i_bk < i_st else txt[i_bk:]
-bk, n = re.subn(r'(\*Buckle, eigensolver=lanczos\n)(\d+), [-0-9.]*, , , \n', r'\g<1>\2, 1., , , \n', bk)
+bk, n = re.subn(r'(\*Buckle, eigensolver=lanczos\n)(\d+), [-0-9.]*, , , \n', (r'\g<1>%s, 1., , , \n' % NMODES) if NMODES else r'\g<1>\2, 1., , , \n', bk)
 assert n == 1 and bk.count('*End Step') == 1 and '*NODE FILE\nU\n' in bk
 os.makedirs(od, exist_ok=True)
 open(os.path.join(od, tag + '.inp'), 'w').write(model + bk)

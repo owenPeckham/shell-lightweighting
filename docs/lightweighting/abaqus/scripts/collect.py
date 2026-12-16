@@ -28,6 +28,19 @@ def tool_ratios():
     return out
 
 
+def part_mode(d, tag):
+    """D20: {lambda, E_bc, rim_below} of the lowest positive mode with E_bc <= 0.5; {} if none of the computed modes
+    qualifies; None if the mode tags are not there yet"""
+    p = os.path.join(d, tag + '_lw.json')
+    if not os.path.exists(p):
+        return None
+    pos = sorted((x for x in json.load(open(p))['modes'] if x['lambda'] > 0), key=lambda x: x['lambda'])
+    for i, x in enumerate(pos):
+        if x['E_bc'] <= 0.5:
+            return {'lambda': x['lambda'], 'E_bc': x['E_bc'], 'rim_below': i}
+    return {}
+
+
 def initial_shift(d, tag):
     """(first 'INITIAL SHIFT VALUE' of <tag>.msg or None, eigensolver of the deck's Buckle step)"""
     sh = None; p = os.path.join(d, tag + '.msg')
@@ -81,6 +94,13 @@ def main():
                 B1 = json.load(open(os.path.join(bd, bt + '_lw.json'))); sh1, _ = initial_shift(bd, bt)
                 r.update(lambda1_low_shift=r['lambda1'], initial_shift_rerun=sh1, lambda1=B1['lambda1'], lambda1_source=bt,
                          lambda1_valid=sh1 is not None and abs(sh1) >= 0.1, eigs=json.dumps([round(x['lambda'], 4) for x in B1['modes'][:10]]))
+            # D20 (Owen, 16 Dec): lambda1 = lowest positive mode with at most half its strain energy within 2 mm of the coupled
+            # bolt-hole walls (E_bc <= 0.5); the raw lowest mode stays in lambda1_raw
+            r['lambda1_raw'] = r['lambda1']; pm = part_mode(os.path.join(a.runs, r['lambda1_source']), r['lambda1_source'])
+            if pm:
+                r['lambda1'] = pm['lambda']; r['lambda1_E_bc'] = pm['E_bc']; r['n_rim_modes_below'] = pm['rim_below']
+            elif pm is not None:
+                r['lambda1_valid'] = False; r['lambda1_note'] = 'every computed mode is a bolt-hole rim mode: more modes needed'
             if r.get('sigma_bar_MPa'):          # D = h_TO (0.84 / 0.71 mm): secondary since D13
                 r['lambda_Y'] = 36.6 / r['sigma_bar_MPa']; r['lambda_S'] = 48.3 / r['sigma_bar_MPa']
                 r['P_cap_Y_hTO_kN'] = 0.2 * min(r['lambda1'], r['lambda_Y']); r['P_cap_S_hTO_kN'] = 0.2 * min(r['lambda1'], r['lambda_S'])
@@ -98,8 +118,8 @@ def main():
             lj = os.path.join(a.runs, r['lambda1_source'], r['lambda1_source'] + '_lw.json')
         if os.path.exists(lj):
             Lw = json.load(open(lj))
-            m1 = next((x for x in Lw['modes'] if x['lambda'] > 0), {})
-            r.update(mode1_tag=Lw.get('mode1_tag'), mode1_bc=Lw.get('mode1_bc'), mode1_E_v=m1.get('E_v'), mode1_V_v=m1.get('V_v'),
+            m1 = next((x for x in Lw['modes'] if x['lambda'] > 0 and x['E_bc'] <= 0.5), None) or next((x for x in Lw['modes'] if x['lambda'] > 0), {})   # D20
+            r.update(mode1_tag=m1.get('tag'), mode1_bc=m1.get('bc'), mode1_E_v=m1.get('E_v'), mode1_V_v=m1.get('V_v'),
                      modes_tags=json.dumps([x['tag'][0] + ('b' if x['bc'] else '') for x in Lw['modes']]))
         ct, lt = THESIS[part]
         if part == 'mbb' and bc == 'bil':     # D15: bilateral feet judged against chapter4 D25 lambda* 12.63, c* 63.05

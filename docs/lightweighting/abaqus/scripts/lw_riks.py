@@ -40,8 +40,10 @@ def main():
     assert sh is None or abs(float(sh.group(1))) >= 0.1, 'D19: modes of %s come from a near-zero shift (%s)' % (src, sh.group(1))
     R = np.load(os.path.join(sd, src + '_res.npz'), allow_pickle=True)
     lam = np.asarray(R['bk_eig'], float) + off
-    pos = np.where(lam > 0)[0]
-    mode = int(pos[np.argmin(lam[pos])]) + 1
+    # D20 (Owen, 16 Dec): the imperfection is the mode that defines lambda1, the lowest with E_bc <= 0.5 (not a hole-rim mode)
+    md = [x for x in json.load(open(os.path.join(sd, src + '_lw.json')))['modes'] if x['lambda'] > 0 and x['E_bc'] <= 0.5]
+    assert md, 'D20: every computed mode of %s is a bolt-hole rim mode' % src
+    mode = int(min(md, key=lambda x: x['lambda'])['abaqus_mode'])
     model = txt[:txt.index(SEP + '*Step')]
     el = re.search(r'\*Elastic\n[^\n]*\n', model)
     model = model[:el.end()] + '*Plastic\n' + ''.join('%g, %g\n' % r for r in PLASTIC[a.table]) + model[el.end():]
