@@ -367,6 +367,12 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
 - Feeder 16 Dec 03:5x: the 07:00 rule counts only jobs that may outlast 07:00; limits from measured times; uniform S5
   min (subspace, 1.73 M) overran 1 h on `test` → normal queue.
 
+- **16 Dec 07:30:** limits back to 800 total / 467 for this study since 07:01 (automatic). **dfamon complete, both converged
+  and meet both requirements** (s667): Cantilever c/c₀ 0.975, λ₁/λ₁,₀ 1.020; L-bracket 0.953, 1.097. S5 (ratios to the solid
+  under the same support): dshell L-bracket max λ 0.973 (**fails**), c 0.994; min 1.202, 0.931; uniform max 1.659, 0.991.
+  Riks A: cshell L-bracket increment 49, LPF 4.10, rising; cshell Cantilever started 06:24, ~15 min per increment. Left: s444,
+  S5 cshell Cantilever and L-bracket min/max, uniform min.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|

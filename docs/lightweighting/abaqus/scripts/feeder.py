@@ -427,7 +427,7 @@ def main():
                 if attempts(r['tag'], 'abq'):
                     hrs *= 2
             q = sh("squeue -u $USER -h -r -o '%P %T %j %m'").splitlines()
-            if mem > 100 and sum(1 for x in q if ' PENDING lw_abq ' in x and int(re.sub(r'\D', '', x.split()[3]) or 0) > 100) >= 3:
+            if mem > 100 and sum(1 for x in q if ' PENDING lw_abq ' in x and int(re.sub(r'\D', '', x.split()[3]) or 0) > 100) >= 1:
                 continue                        # big-node jobs wait for hours: never let them fill the token share
             # 'test' (1 h, 5 jobs per user, one left free): <= 1.1 M nodes on 8 cores; up to 2 M nodes one attempt on 12
             # cores in-core (dshell L-bracket, 1.49 M nodes: 31 min all in, 16 Dec), the normal queue if that overruns
