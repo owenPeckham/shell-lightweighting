@@ -174,6 +174,20 @@ def trim_pending(cap, total):
         log('trim: cancelled queued %s (%s) to return to %d / %d tokens' % (tag, jid, cap, total))
 
 
+def crossing(t_end):
+    """This study's tokens that may still be held at t_end: running jobs with more time left than that, and all pending"""
+    def mins(x):
+        d, x = x.split('-') if '-' in x else ('0', x)
+        v = [int(i) for i in x.split(':')]
+        return int(d) * 1440 + (v[0] * 60 + v[1] if len(v) == 3 else v[0])
+    tot = 0
+    for ln in sh("squeue -u $USER -h -r -n lw_abq -o '%T %C %L'").splitlines():
+        st, c, left = ln.split()[:3]
+        if st != 'RUNNING' or (':' in left and time.time() + 60 * mins(left) > t_end):
+            tot += TOK12 if c == '12' else TOK8
+    return tot
+
+
 WAITING = set()
 POOL = {'low': False}
 
@@ -284,7 +298,7 @@ def first_peak(sta):
     return len(lpf), i, (lpf[i] if i is not None else None), (lpf[-1] if lpf else None)
 
 
-def riks_guard(n_after=60, frac=0.9, margin_min=45):
+def riks_guard(n_after=10, frac=0.97, margin_min=45):
     """End running Riks jobs gracefully (abaqus terminate over the job's .cid socket; run_abq then extracts):
       'past_limit': >= n_after increments after the first LPF maximum and LPF below frac of it. lambda_nl is that first
       maximum (chapter4 riks_limit), so the rest of the falling branch cannot change it;
@@ -409,7 +423,7 @@ def main():
             hrs = 24
             if not riks:
                 mem = int(math.ceil(49 * mn)) if mn > 2.5 else int(max(32, math.ceil(28 * mn + 8)))
-                hrs = 1 if mn <= 1.1 else math.ceil(1 + (1.6 if mn > 2.5 else 2.0) * mn)
+                hrs = 1 if mn <= 1.1 else math.ceil(1 + 0.6 * mn if mn > 2.5 else 0.9 + 0.9 * mn)   # measured 16 Dec: 1.7 h at 3.66 M, 1.0-1.2 h at 1.7-2.4 M
                 if attempts(r['tag'], 'abq'):
                     hrs *= 2
             q = sh("squeue -u $USER -h -r -o '%P %T %j %m'").splitlines()
@@ -418,16 +432,16 @@ def main():
             # 'test' (1 h, 5 jobs per user, one left free): <= 1.1 M nodes on 8 cores; up to 2 M nodes one attempt on 12
             # cores in-core (dshell L-bracket, 1.49 M nodes: 31 min all in, 16 Dec), the normal queue if that overruns
             cores, tok = 8, TOK8
-            test = not riks and not attempts(r['tag'], 'abq') and mn <= 2.0 and sum(1 for x in q if x.startswith('test ')) < 4
+            test = not riks and not attempts(r['tag'], 'abq') and mn <= 2.3 \
+                and not (mn > 1.1 and r['tag'].endswith('_min')) and sum(1 for x in q if x.startswith('test ')) < 4      # subspace overran 1 h at 1.73 M
             if test and mn > 1.1:
                 if a.cap - held_lw - pend_lw >= TOK12 and a.total_cap - held - pend >= TOK12:
                     cores, tok, hrs, mem = 12, TOK12, 1, int(math.ceil(49 * mn + 14))
                 else:
                     test = False
             tim = '%02d:00:00' % min(24, hrs)
-            if a.raise_until and (held_lw + pend_lw + tok > base or held + pend + tok > a.base_total) \
-                    and time.time() + int(tim[:2]) * 3600 > a.raise_until:
-                continue                        # above the normal shares only what must end before the raise does
+            if a.raise_until and time.time() + int(tim[:2]) * 3600 > a.raise_until and crossing(a.raise_until) + tok > base:
+                continue                        # what may outlast the raise must fit the normal share
             res = sh('%s abq %d' % (os.path.join(S, 'driver.sh'), cores), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1', CAP=str(a.total_cap), **({'SBATCH_PARTITION': 'test'} if test else {})))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')

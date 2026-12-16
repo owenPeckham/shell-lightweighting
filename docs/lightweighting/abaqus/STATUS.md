@@ -359,6 +359,14 @@ mode at 16.769 (−0.3 % vs D9 λ₁ 16.82) and D9 one at 17.017 → effect on �
   1.573 / 1.968 (and 6.518) of the failed s1 Lanczos pass do not exist here; its other values (5.498, 7.168, 8.320, 8.919)
   match this spectrum. Mesh convergence waits for the s1 subspace run (20893553, running). In-core: 1 h 42 min.
 
+- **cshell Cantilever converged [measured, 16 Dec 03:01]:** s1 (subspace) λ₁ 5.4983 vs s667 (Lanczos) 5.4978 (−0.01 %), c/c₀
+  0.977 / 0.976 → meets both, two solvers agree; its Riks A is released. dfamon: L-bracket converged (λ₁/λ₁,₀ 1.097,
+  c/c₀ 0.953, meets); Cantilever s1 1.019 (meets by 2 %), s667 running.
+- Riks A cshell L-bracket at 6 h: increment 33, LPF 3.74, rising (solid λ_NL 3.41); ~11 min per increment. Riks guard now
+  stops 10 increments past the first maximum once below 97 % of it (was 60 / 90 %): λ_NL is that maximum either way.
+- Feeder 16 Dec 03:5x: the 07:00 rule counts only jobs that may outlast 07:00; limits from measured times; uniform S5
+  min (subspace, 1.73 M) overran 1 h on `test` → normal queue.
+
 ## Jobs and agents in flight
 | What | ID | Commit | Waits on / triggers |
 |---|---|---|---|

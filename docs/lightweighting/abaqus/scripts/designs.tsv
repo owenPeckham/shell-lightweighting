@@ -80,3 +80,4 @@ cshell-uniformwall2_lbracket_s667_min lbracket cshell-uniformwall2_lbracket_s667
 cshell-uniformwall2_lbracket_s667_max lbracket cshell-uniformwall2_lbracket_s667 0.667 - s5
 dshell-rw2_default_lbracket_s667_min lbracket dshell-rw2_default_lbracket_s667 0.667 - s5
 dshell-rw2_default_lbracket_s667_max lbracket dshell-rw2_default_lbracket_s667 0.667 - s5
+cshell-default_cantilever_s1_riksA cantilever cshell-default_cantilever_s1 1 - riks
