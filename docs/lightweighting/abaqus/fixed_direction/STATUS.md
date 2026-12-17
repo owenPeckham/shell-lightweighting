@@ -20,3 +20,11 @@ Not included: Riks and support bounds for the MBB (D18), dshell L-bracket s444 (
 **Unattended.** Slurm job `lw_feeder` does everything and resubmits itself. When nothing is left it writes `STUDY_DONE` (with any run that failed twice), and publish.sh commits and
 pushes results.csv and report.html to `study/abaqus-reanalysis`, folder `docs/lightweighting/abaqus/fixed_direction/`. Stop: `touch STOP` in the root. Resume: `rm STOP; sbatch pkg/scripts/feeder_job.sh`.
 Left for a person: read the report, the parked runs (if any), and compare with the pressure results; update the thesis.
+
+## Overnight rules (Owen approved all three, 2026-12-17 evening)
+1. Jobs up to 370 GB and 72 h. 2. A third try for failed runs, longer and with more memory. 3. Coarse graded MBB mesh: if 0.02 mm envelope fails, once more at 0.04 mm; if that fails
+too, report the graded shell on its fine mesh only and say convergence was not checked (`runs/mbbfix-graded_mbb_s1/MESH_GIVEN_UP`).
+
+**Storage:** the quota filled on 17 Dec 19:24 (five jobs lost). `scratch_guard.py` now holds a solve back if its scratch would not fit under 950 GB; `cleanup.py` removes working files of
+finished runs. **Large MBB meshes** (> 2.5 M nodes): `split_solve.sh` runs Buckle and Static as two in-core jobs (from disk they took > 8 h); `chan_feeder.py` drives it, three tries per step.
+The first coarse graded mesh was stopped by mistake on 17 Dec (32 M elements in mid-run is normal: good meshes peaked at 44-116 M).

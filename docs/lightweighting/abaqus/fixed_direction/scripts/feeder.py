@@ -58,7 +58,7 @@ def queued(tag, st):
     return bool(jid) and bool(subprocess.run('squeue -h -j %s' % jid, shell=True, capture_output=True, text=True).stdout.strip())
 
 
-MAX_ATTEMPTS = 2
+MAX_ATTEMPTS = 3            # Owen, 17 Dec: a third try, longer and with more memory; at most 370 GB and 72 h per job
 
 
 def attempts(tag, st):
@@ -204,6 +204,7 @@ def mbb_shells():
             bad = [k for k, v in g['S1_gate'].items() if v is False]
             if set(bad) <= {'pad_area_vs_src_1pct'} and abs(g['pad_area_rel_src']) < 0.03:      # the load is set to 200 N whatever the pad area
                 open(os.path.join(d, 'MESH_OK'), 'w').close(); log('mesh accepted %s (pad area %+.1f %%)' % (b, 100 * g['pad_area_rel_src']))
+        if n == 'graded' and not has(b, 'MESH_OK'): graded_mesh(b, d)
         if has(b, 'MESH_OK') and b + '_fix' not in have:
             res = sh('%s %s %s %s fix' % (PY, os.path.join(S, 'make_bil.py'), RUNS, b)); log('%s: %s' % (b, res))
             if 'ERR' not in res:
@@ -218,6 +219,27 @@ def mbb_shells():
             for m in ('MESH_OK', 'ABQ_OK', 'POST_OK'): open(os.path.join(RUNS, t, m), 'w').close()
             if t not in have: open(os.path.join(S, 'designs.tsv'), 'a').write('%s mbb %s 0.667 - fix\n' % (t, o))
             log('took over %s as %s' % (o, t))
+
+
+def graded_mesh(b, d):
+    """Owen, 17 Dec: if the coarse graded mesh (envelope 0.02 mm) fails, one more try at 0.04 mm; then go without it"""
+    if has(b, 'MESH_GIVEN_UP') or queued(b, 'mesh'): return
+    time.sleep(60)
+    if queued(b, 'mesh'): return
+    ml = os.path.join(d, 'mesh.log')
+    if has(b, 'EPS_0.04'):
+        open(os.path.join(d, 'MESH_GIVEN_UP'), 'w').close(); log('%s: no usable coarse mesh; the graded shell is reported on its fine mesh only' % b); return
+    open(os.path.join(d, 'EPS_0.04'), 'w').close()
+    if os.path.exists(ml): os.replace(ml, ml + '.eps002')
+    if has(b, 'mesh_QUEUED'): os.remove(os.path.join(d, 'mesh_QUEUED'))
+    res = sh('%s mesh' % os.path.join(S, 'driver.sh'), env=dict(ONLY='^%s ' % b, MEM='48G', TIME='14:00:00', MAXK='1', MESH_ARGS='--eps-mm 0.04'))
+    log('%s: remesh with envelope 0.04 mm: %s' % (b, res[-60:]))
+
+
+def mbb_open():
+    """MBB work that rows() does not show yet: fine-mesh results still to be taken over, coarse meshes still to come"""
+    o = [] if os.path.exists(os.path.join(os.path.dirname(PF), 'driver', 'DONE')) else [n + ' s667' for n in SHELLS if not has('mbbfix-%s_mbb_s667_fix' % n, 'POST_OK')]
+    return o + [n + ' s1 mesh' for n in SHELLS if not has('mbbfix-%s_mbb_s1' % n, 'MESH_OK') and not has('mbbfix-%s_mbb_s1' % n, 'MESH_GIVEN_UP')]
 
 
 def total_cap(now):
@@ -480,8 +502,12 @@ def main():
             if not riks:
                 mem = min(96, int(math.ceil(49 * mn))) if mn > 2.5 else int(max(32, math.ceil(28 * mn + 8)))
                 hrs = 1 if mn <= 1.1 else math.ceil((2 + 1.5 * mn) * (1.5 if r['tag'].endswith('_min') else 1) if mn > 2.5 else 0.9 + 0.9 * mn)   # measured 16 Dec: 1.7 h at 3.66 M, 1.0-1.2 h at 1.7-2.4 M
-                if attempts(r['tag'], 'abq'):
+                if attempts(r['tag'], 'abq') == 1:
                     hrs *= 2
+                elif attempts(r['tag'], 'abq') > 1:          # last try: in-core
+                    hrs, mem = 4 * hrs, min(370, int(math.ceil(52 * mn + 14)))
+            elif attempts(r['tag'], 'abq'):
+                hrs, mem = min(72, 2 ** attempts(r['tag'], 'abq') * hrs), min(370, int(1.5 * mem))
             q = sh("squeue -u $USER -h -r -o '%P %T %j %m'").splitlines()
             if mem > 100 and sum(1 for x in q if ' PENDING lw_abq ' in x and int(re.sub(r'\D', '', x.split()[3]) or 0) > 100) >= 1:
                 continue                        # big-node jobs wait for hours: never let them fill the token share
@@ -500,7 +526,7 @@ def main():
                     cores, tok, hrs, mem = 12, TOK12, 1, int(math.ceil(49 * mn + 14))
                 else:
                     continue
-            tim = '%02d:00:00' % min(36 if riks else 24, hrs)
+            tim = '%02d:00:00' % min(72, hrs)
             if a.raise_until and time.time() + int(tim[:2]) * 3600 > a.raise_until and crossing(a.raise_until) + tok > base:
                 continue                        # what may outlast the raise must fit the normal share
             ok, why = SG.room(SG.need(mn, mem, riks))
@@ -544,13 +570,13 @@ def main():
             log('cleanup: ' + sh('%s %s --delete' % (PY, os.path.join(S, 'cleanup.py')))[-80:])
         todo = [r for r in rows() if not has(r['tag'], 'POST_OK') and has(r['tag'], 'MESH_OK') and not parked(r['tag'], 'abq')
                 and not (has(r['tag'], 'ABQ_OK') and attempts(r['tag'], 'post') >= 3 and not queued(r['tag'], 'post'))]
-        left = ('%d analyses' % len(todo)) if todo else ''
+        more = mbb_open(); left = ('%d analyses' % (len(todo) + len(more))) if todo or more else ''
         out = sh("%s %s --left '%s'" % (PY, os.path.join(S, 'report.py'), left))
         if 'ERR' in out:
             log('report FAILED: %s' % out[-200:])
         mine = sh("squeue -u $USER -h -o %j | grep '^lw_' | grep -vc '^lw_feeder'")
         # grep -c exits 1 on a zero count, which sh() marks; and follow-on rows (Riks) appear a cycle after their inputs
-        idle = idle + 1 if (not todo and (mine.split() or ['0'])[0] == '0') else 0
+        idle = idle + 1 if (not todo and not more and (mine.split() or ['0'])[0] == '0') else 0
         if idle >= 3:
             bad = [r['tag'] for r in rows() if (parked(r['tag'], 'abq') and not has(r['tag'], 'HOLD_REASON.txt')) or (has(r['tag'], 'ABQ_OK') and not has(r['tag'], 'POST_OK'))]
             open(os.path.join(B, 'STUDY_DONE'), 'w').write('%s\nfailed twice: %s\n%s\n' % (time.strftime('%FT%T'), bad or 'none', out))
