@@ -487,15 +487,18 @@ def main():
             # 'test' (1 h, 5 jobs per user, one left free): <= 1.1 M nodes on 8 cores; up to 2 M nodes one attempt on 12
             # cores in-core (dshell L-bracket, 1.49 M nodes: 31 min all in, 16 Dec), the normal queue if that overruns
             cores, tok = 8, TOK8
-            test = not riks and not attempts(r['tag'], 'abq') and mn <= 2.45 \
-                and not (mn > 1.1 and r['tag'].endswith('_min')) and sum(1 for x in q if x.startswith('test ')) < 5      # subspace overran 1 h at 1.73 M
+            fits = not riks and not attempts(r['tag'], 'abq') and mn <= 2.45 and not (mn > 1.1 and r['tag'].endswith('_min'))
+            test = fits and sum(1 for x in q if x.startswith('test ')) < 5
+            if fits and not test:
+                continue                        # waits for a 'test' place (an hour at most) rather than half a day in 'short'
+            #      # subspace overran 1 h at 1.73 M
             if riks and mn > 1.0 and a.cap - held_lw - pend_lw >= TOK12 and a.total_cap - held - pend >= TOK12:
                 cores, tok = 12, TOK12
             if test and mn > 1.1:
                 if a.cap - held_lw - pend_lw >= TOK12 and a.total_cap - held - pend >= TOK12:
                     cores, tok, hrs, mem = 12, TOK12, 1, int(math.ceil(49 * mn + 14))
                 else:
-                    test = False
+                    continue
             tim = '%02d:00:00' % min(36 if riks else 24, hrs)
             if a.raise_until and time.time() + int(tim[:2]) * 3600 > a.raise_until and crossing(a.raise_until) + tok > base:
                 continue                        # what may outlast the raise must fit the normal share
