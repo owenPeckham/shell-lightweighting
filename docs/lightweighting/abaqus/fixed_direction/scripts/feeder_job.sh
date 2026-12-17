@@ -19,6 +19,7 @@ others=$(squeue -u $USER -h -n lw_feeder -t R -o %A | grep -v "^${SLURM_JOB_ID}$
 for v in $(compgen -e | grep -E '^(SLURM_(CPUS|MEM|NTASKS|TRES)|SBATCH_)'); do unset $v; done
 cd $B; UNTIL=$(( $(date +%s) + 3*86400 - 3600 )); echo "feeder job $SLURM_JOB_ID on $(hostname) $(date)"
 $B/venv/bin/python -u $S/feeder.py --until $UNTIL; RC=$?; echo "feeder rc $RC $(date)"
+$B/venv/bin/python $S/cleanup.py --delete
 bash $S/publish.sh "Fixed-direction Abaqus results: $([ -e $B/STUDY_DONE ] && echo final || echo interim)"
 # 3 = time limit: carry on in a new job; a crash: restart after 2 min, at most three times
 N=$(cat $B/crashes 2>/dev/null || echo 0)

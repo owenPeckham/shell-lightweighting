@@ -10,6 +10,7 @@ Every --interval s:
 Stops when the STOP file exists or nothing is left to do or in flight. Log: $WORK/shell-lightweighting/abaqus/feeder.log.
 """
 import argparse, glob, json, math, os, re, subprocess, time
+import scratch_guard as SG
 
 S = os.path.dirname(os.path.abspath(__file__))
 B = '/user/work/ub19899/shell-lightweighting/abaqus_fd'
@@ -502,6 +503,10 @@ def main():
             tim = '%02d:00:00' % min(36 if riks else 24, hrs)
             if a.raise_until and time.time() + int(tim[:2]) * 3600 > a.raise_until and crossing(a.raise_until) + tok > base:
                 continue                        # what may outlast the raise must fit the normal share
+            ok, why = SG.room(SG.need(mn, mem, riks))
+            if not ok:
+                if WAITING.isdisjoint({'disk ' + r['tag']}): WAITING.add('disk ' + r['tag']); log('disk: %s waits (%s)' % (r['tag'], why))
+                continue
             res = sh('%s abq %d' % (os.path.join(S, 'driver.sh'), cores), env=dict(ONLY='^%s ' % r['tag'], MEM='%dG' % mem, TIME=tim, MAXK='1', DFAMON='1', CAP=str(a.total_cap), **({'SBATCH_PARTITION': 'test'} if test else {})))
             if res.strip().split()[-1:] and res.strip().split()[-1].isdigit():
                 bump(r['tag'], 'abq')
@@ -535,6 +540,8 @@ def main():
                     log('post of %s: last of 3 attempts' % r['tag'])
             log('post %s: %s' % ([r['tag'] for r in post], sh('%s post' % os.path.join(S, 'driver.sh'), env=dict(DFAMON='1'))[-120:]))
         # held and parked rows are not work in hand; what is left is named in the report
+        if int(time.time()) % 7200 < a.interval + 60:                # about every two hours: working files of finished runs
+            log('cleanup: ' + sh('%s %s --delete' % (PY, os.path.join(S, 'cleanup.py')))[-80:])
         todo = [r for r in rows() if not has(r['tag'], 'POST_OK') and has(r['tag'], 'MESH_OK') and not parked(r['tag'], 'abq')
                 and not (has(r['tag'], 'ABQ_OK') and attempts(r['tag'], 'post') >= 3 and not queued(r['tag'], 'post'))]
         left = ('%d analyses' % len(todo)) if todo else ''

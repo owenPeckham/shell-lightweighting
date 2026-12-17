@@ -34,3 +34,9 @@ mbbfix-regions_mbb_s1 mbb /user/work/ub19899/channel_production_fixes/incoming/c
 mbbfix-graded_mbb_s1 mbb /user/work/ub19899/channel_production_fixes/incoming/ch5_mbb_unpacked/ch5_mbb_feet/mbb_graded.stl 1 /user/work/ub19899/channel_production_fixes/designs/r3/mbb_graded_summary.json final
 solidstl_cantilever_s1_riksA cantilever solidstl_cantilever_s1 1 - riks
 solidstl_lbracket_s1_riksA lbracket solidstl_lbracket_s1 1 - riks
+mbbfix-uniform_mbb_s1_fix mbb mbbfix-uniform_mbb_s1 1 - fix
+mbbfix-regions_mbb_s1_fix mbb mbbfix-regions_mbb_s1 1 - fix
+dshell-rw2_default_lbracket_s1_riksA lbracket dshell-rw2_default_lbracket_s1 1 - riks
+cshell-uniformwall2_lbracket_s1_riksA lbracket cshell-uniformwall2_lbracket_s1 1 - riks
+cshell-default_cantilever_s1_riksA cantilever cshell-default_cantilever_s1 1 - riks
+cshell-default_lbracket_s1_riksA lbracket cshell-default_lbracket_s1 1 - riks
