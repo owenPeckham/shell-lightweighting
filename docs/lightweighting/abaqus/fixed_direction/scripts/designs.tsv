@@ -40,3 +40,9 @@ dshell-rw2_default_lbracket_s1_riksA lbracket dshell-rw2_default_lbracket_s1 1 -
 cshell-uniformwall2_lbracket_s1_riksA lbracket cshell-uniformwall2_lbracket_s1 1 - riks
 cshell-default_cantilever_s1_riksA cantilever cshell-default_cantilever_s1 1 - riks
 cshell-default_lbracket_s1_riksA lbracket cshell-default_lbracket_s1 1 - riks
+mbbfix-graded_mbb_s1_fix mbb mbbfix-graded_mbb_s1 1 - fix
+mbbfix-uniform_mbb_s667_fix mbb mbb_uniform_s667_fix 0.667 - fix
+cshell-default_cantilever_s1_riksB cantilever cshell-default_cantilever_s1 1 - riks
+cshell-default_cantilever_s1_riksC cantilever cshell-default_cantilever_s1 1 - riks
+mbbfix-regions_mbb_s667_fix mbb mbb_regions_s667_fix 0.667 - fix
+mbbfix-graded_mbb_s667_fix mbb mbb_graded_s667_fix 0.667 - fix

@@ -1,0 +1,3 @@
+2026-12-19T01:38:58
+failed twice: none
+REPORT /user/work/ub19899/shell-lightweighting/abaqus_fd/pkg/report.html 0.4 MB; cshell Cantilever: Meets both; cshell with print rules Cantilever: Meets both; cshell L-bracket: Meets both; cshell with print rules L-bracket: Meets both; Uniform shell L-bracket: Meets both; dshell L-bracket: Meets both; uniform shell MBB: Meets both; per-region shell MBB: Meets both; graded shell MBB: Meets both
